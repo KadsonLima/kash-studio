@@ -1,0 +1,33 @@
+# Production-like stack: postgres + api + web (nginx). Needs a .env next to this file (see .env.example).
+# Expose WEB_PORT behind TLS; never publish postgres or the api port.
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kash
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: kash
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U kash"], interval: 5s, retries: 10 }
+
+  api:
+    build: { context: ., dockerfile: infrastructure/docker/api.Dockerfile }
+    restart: unless-stopped
+    env_file: ${ENV_FILE:-.env}
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://kash:${POSTGRES_PASSWORD}@postgres:5432/kash
+      STORAGE_DIR: /data/uploads
+      TRUST_PROXY: "1"
+      DEV_LOGIN: "0"
+    volumes: [uploads:/data/uploads]
+    depends_on: { postgres: { condition: service_healthy } }
+
+  web:
+    build: { context: ., dockerfile: infrastructure/docker/web.Dockerfile }
+    restart: unless-stopped
+    ports: ["127.0.0.1:${WEB_PORT:-3121}:80"]
+    depends_on: [api]
+
+volumes: { pgdata: {}, uploads: {} }

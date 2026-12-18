@@ -1,0 +1,782 @@
+<!doctype html>
+<!--
+  Overlay de fila de músicas para Twitch (fonte "Navegador" no OBS).
+  URL: musica-overlay.html?canal=SEUCANAL
+  Opcionais: &votos=3 (votos pra pular) &porPessoa=3 (pedidos na fila por pessoa)
+             &maxMin=10 (duração máxima em minutos) &volume=50
+             &playlist=ID_OU_LINK (playlist reserva que toca quando ninguém pediu nada)
+  Chat: !musica <nome da música, link de música ou playlist do YouTube, ou música do Spotify (toca a versão do YouTube)>  |  !pular  |  !remover (tira seu último pedido)
+        !remover playlist (tira sua última playlist; mod: a última de qualquer um)
+        !volume 0-100 (mod/VIP)  |  !pausar (mod/VIP)  |  !limpar (mod/VIP)
+-->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Fila de músicas · Reborn</title>
+<style>
+  /* paleta: amarelo B6, dourado, amarelo claro, preto fosco, grafite, branco gelo */
+  :root { --amarelo: #FFBF00; --dourado: #E5A000; --claro: #FFDF70;
+          --preto: #121212; --grafite: #1E1E1E; --gelo: #F5F5F5; --dim: rgba(245,245,245,.55); }
+  html, body { margin: 0; background: transparent; font-family: "Segoe UI", system-ui, sans-serif; color: var(--gelo); overflow: hidden; }
+  #app { position: absolute; top: 24px; left: 24px; width: 760px; }
+
+  /* os dois avatares dançando nos cantos de baixo do card (o GIF tem sobra transparente dos lados) */
+  .avatar { position: absolute; bottom: -4px; height: 96px; z-index: 2; pointer-events: none; }
+  #avatarEsq { left: -22px; }
+  #avatarDir { right: -40px; }
+
+  .card { position: relative; display: flex; gap: 18px; padding: 12px; background: var(--preto); border: 1px solid var(--grafite); border-radius: 14px; }
+  .video { position: relative; width: 356px; height: 200px; flex: none; border-radius: 8px; overflow: hidden; background: var(--grafite); }
+  .video iframe { display: block; }
+  .placeholder { position: absolute; inset: 0; display: grid; place-items: center; font-size: 56px; color: var(--amarelo); background: var(--grafite); }
+  .card:not(.idle) .placeholder { display: none; }
+
+  .info { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; padding-right: 6px; }
+  .label { font-size: 12px; font-weight: 700; letter-spacing: .2em; color: var(--amarelo); }
+  .card:not(.idle) .label::before { content: "● "; animation: pulse 1.6s infinite; }
+  .card.pausado .label::before { content: "❚❚ "; animation: none; }
+  .title { font-size: 24px; font-weight: 700; line-height: 1.2; margin: 6px 0 4px;
+           display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .by { font-size: 15px; color: var(--dim); }
+  .by b { color: var(--claro); font-weight: 600; }
+  .bar { height: 3px; margin-top: 18px; background: var(--grafite); border-radius: 2px; overflow: hidden; }
+  #prog { height: 100%; width: 0; background: var(--amarelo); transition: width .25s linear; }
+  .meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  #votes { color: var(--dourado); font-weight: 600; }
+
+  /* top 3 de quem mais colocou música, em cima do card */
+  .podio { display: flex; align-items: center; gap: 18px; margin-bottom: 6px; padding: 7px 14px; background: var(--preto);
+           border: 1px solid var(--grafite); border-radius: 10px; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .podio[hidden] { display: none; }
+  .podio .rot { font-size: 12px; font-weight: 700; letter-spacing: .2em; color: var(--amarelo); }
+  .podio span:not(.rot) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .podio b { color: var(--claro); }
+  .podio span:nth-child(2) b { color: var(--amarelo); }
+  .podio i { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+  /* modo compacto (botão ▭): sem vídeo; o player só sai da tela, pra música continuar tocando */
+  #app.compacto .video { position: absolute; left: -9999px; }
+  #app.compacto .info { padding: 2px 80px 2px 92px; }  /* sobra dos lados pros avatares */
+  #app.compacto .title { font-size: 20px; -webkit-line-clamp: 1; }
+  #app.compacto .bar { margin-top: 10px; }
+  #app.compacto .podio, #app.compacto:not(.vazia) .legenda { display: none; }  /* comandos só com a fila vazia */
+
+  .letra { margin-top: 6px; padding: 8px 14px; background: var(--preto); border-radius: 10px; text-align: center; }
+  .letra div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #linha { font-size: 22px; font-weight: 700; color: var(--gelo); }
+  #proxima { font-size: 15px; color: var(--dim); margin-top: 2px; }
+
+  .legenda { margin-top: 6px; padding: 7px 12px; background: var(--preto); border-radius: 10px; font-size: 16px; color: var(--dim); display:flex; flex-direction: row; justify-content: space-around; }
+  .legenda span + span::before { content: "·"; margin: 0 10px; color: var(--grafite); }
+  .legenda b { color: var(--amarelo); font-weight: 900; }
+  .legenda i { font-style: normal; }
+
+  #leitores { position: absolute; left: -9999px; top: 0; }
+  #toasts { margin-top: 6px; }
+  .toast { display: inline-block; margin-top: 4px; padding: 8px 14px; border-radius: 10px; font-size: 15px; font-weight: 600;
+           background: var(--amarelo); color: var(--preto); animation: enter .35s ease-out, leave .4s ease-in 4.6s forwards; }
+  .toast.erro { background: var(--grafite); color: var(--gelo); box-shadow: inset 3px 0 var(--dourado); }
+  .toast + .toast { display: block; width: fit-content; }
+
+  /* painel do streamer: só aparece com o mouse em cima (OBS → botão direito na fonte → Interagir) */
+  #controles { display: none; gap: 6px; margin-top: 6px; padding: 8px; background: var(--preto); border: 1px solid var(--grafite); border-radius: 10px; }
+  #app:hover #controles, #app:focus-within #controles { display: flex; }
+  #controles button, #controles input { font: inherit; font-size: 14px; border-radius: 8px; border: 1px solid var(--grafite); padding: 6px 10px; }
+  #controles button { background: var(--amarelo); color: var(--preto); font-weight: 700; cursor: pointer; }
+  #controles button:hover { background: var(--claro); }
+  #controles input { flex: 1; min-width: 0; background: var(--grafite); color: var(--gelo); }
+
+  /* botões pequenos no canto do card: discretos na live, acendem com o mouse */
+  .mini { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; z-index: 3; opacity: .35; transition: opacity .2s; }
+  .card:hover .mini { opacity: 1; }
+  .mini button { width: 26px; height: 22px; padding: 0; font-size: 12px; line-height: 1; border: 1px solid var(--grafite); border-radius: 6px;
+                 background: var(--grafite); color: var(--amarelo); cursor: pointer; }
+  .mini button:hover { background: var(--amarelo); color: var(--preto); }
+
+  @keyframes enter { from { opacity: 0; transform: translateY(-6px); } }
+  @keyframes leave { to { opacity: 0; } }
+  @keyframes pulse { 50% { opacity: .35; } }
+</style>
+<style>
+/* ===== TEMA REBORN: azul escuro e branco, cara de velocidade ===== */
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/barlow-semi-condensed@5/500.css');
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/barlow-semi-condensed@5/600-italic.css');
+@import url('https://cdn.jsdelivr.net/npm/@fontsource/barlow-semi-condensed@5/800-italic.css');
+:root { --amarelo: #FFFFFF; --dourado: #6EC1FF; --claro: #CFE6FF;
+        --preto: #0A1838; --grafite: #16295C; --gelo: #FFFFFF; --dim: rgba(214,228,255,.62);
+        --azul: #2F7BFF; --inclina: -9deg;
+        --fundo: repeating-linear-gradient(115deg, rgba(255,255,255,.035) 0 2px, transparent 2px 22px),
+                 linear-gradient(100deg, #0A1838 0%, #0E2250 60%, #133377 100%); }
+html, body { font-family: "Barlow Semi Condensed", "Segoe UI", system-ui, sans-serif; }
+
+/* card em paralelogramo: o fundo inclina, o conteúdo fica reto (avatares não são cortados) */
+.card { background: none; border: none; border-radius: 0; }
+.card::before { content: ""; position: absolute; inset: 0; z-index: 0; transform: skewX(var(--inclina));
+                background: var(--fundo); border: 1px solid rgba(110,193,255,.22); border-radius: 4px; }
+.card::after { content: ""; position: absolute; right: 70px; top: -3px; width: 150px; height: 3px; z-index: 1;
+               background: linear-gradient(90deg, transparent, #fff); transform: skewX(-40deg); }
+.info { position: relative; z-index: 1; }
+.video { z-index: 1; border-radius: 0; clip-path: polygon(16px 0, 100% 0, calc(100% - 16px) 100%, 0 100%); }
+.placeholder { color: #fff; }
+
+.label { font-style: italic; letter-spacing: .3em; color: var(--dourado); }
+.card:not(.idle) .label::before { content: "»» "; animation: pulse 1s infinite; }
+.card.pausado .label::before { content: "❚❚ "; animation: none; }
+.title { font-style: italic; font-weight: 800; font-size: 27px; letter-spacing: .01em; }
+.by { font-style: italic; }
+.by b { color: var(--dourado); }
+
+.bar { height: 4px; transform: skewX(-30deg); background: rgba(255,255,255,.1); border-radius: 0; }
+#prog { position: relative; background: linear-gradient(90deg, var(--azul), #fff); box-shadow: 0 0 10px rgba(110,193,255,.8); }
+#prog::after { content: ""; position: absolute; top: 0; bottom: 0; width: 50px; left: -50px;
+               background: linear-gradient(90deg, transparent, rgba(255,255,255,.95), transparent); animation: corre 1.4s linear infinite; }
+@keyframes corre { to { left: 100%; } }
+.meta { font-style: italic; }
+#votes { color: var(--dourado); }
+
+/* faixas inclinadas com o texto reto */
+.podio, .letra, .legenda, #controles { border: none; border-radius: 3px; background: var(--fundo); transform: skewX(var(--inclina)); }
+.podio > *, .letra > *, .legenda > *, #controles > * { transform: skewX(calc(-1 * var(--inclina))); }
+.podio .rot { color: var(--dourado); font-style: italic; }
+.podio b { color: #fff; font-style: italic; }
+.podio span:nth-child(2) b { color: var(--dourado); }
+#linha { font-style: italic; font-weight: 800; font-size: 24px; }
+.legenda span + span::before { content: "//"; color: var(--dourado); }
+.legenda b { color: #fff; font-style: italic; font-weight: 800; }
+
+.toast { background: #fff; color: var(--preto); font-style: italic; border-radius: 0; padding: 8px 22px;
+         clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); }
+.toast.erro { background: var(--grafite); color: #fff; box-shadow: inset 0 -3px var(--dourado); }
+
+#controles button { background: #fff; color: var(--preto); }
+#controles button:hover { background: var(--dourado); }
+#controles input { background: var(--grafite); color: #fff; }
+.mini button { background: var(--grafite); color: #fff; border-color: rgba(110,193,255,.3); }
+.mini button:hover { background: #fff; color: var(--preto); }
+</style>
+
+<style>
+  #configuracoes { position: fixed; inset: 12px auto auto 12px; margin: 0; box-sizing: border-box;
+    width: min(355px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
+    background: var(--preto); color: var(--gelo); border: 1px solid var(--dourado);
+    border-radius: 10px; padding: 14px; font: inherit; text-align: left; }
+  #configuracoes::backdrop { background: rgba(0,0,0,.45); }
+  #configuracoes h2 { font-size: 18px; margin: 0 0 10px; }
+  #configuracoes fieldset { border: 1px solid var(--grafite); border-radius: 6px; padding: 8px; margin: 0 0 8px; }
+  #configuracoes fieldset label { display: inline-flex; align-items: center; gap: 3px; margin-right: 7px; }
+  #configuracoes input { accent-color: var(--amarelo); }
+  #configuracoes p { margin: 7px 0 0; font-size: 13px; }
+  #configuracoes menu { display: flex; justify-content: flex-end; gap: 6px; margin: 10px 0 0; padding: 0; }
+  #configuracoes button { font: inherit; cursor: pointer; border: 0; border-radius: 5px;
+    background: var(--grafite); color: var(--gelo); padding: 4px 10px; }
+  #configuracoes button[type="submit"] { background: var(--amarelo); color: var(--preto); font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="podio" class="podio" hidden></div>
+  <div id="card" class="card idle">
+    <img id="avatarEsq" class="avatar" src="avatar2.gif" alt="" onerror="this.remove()">
+    <img id="avatarDir" class="avatar" src="avatar1.gif" alt="" onerror="this.remove()">
+    <div class="mini">
+      <button type="button" onclick="abrirConfiguracoes()" title="Configura&ccedil;&otilde;es" aria-label="Configura&ccedil;&otilde;es">&#9881;</button>
+      <button onclick="voltar()" title="Voltar música">◀◀</button>
+      <button onclick="eu('!pausar')" title="Pausar / continuar">❚❚</button>
+      <button onclick="eu('!pular')" title="Pular música">▶▶</button>
+      <button onclick="alternarCompacto()" title="Compacto (sem vídeo) / normal">▭</button>
+    </div>
+    <div class="video"><div id="player"></div><div class="placeholder">♪</div></div>
+    <div class="info">
+      <div class="label" id="label">FILA DE MÚSICAS</div>
+      <div class="title" id="title">Mande !musica + nome ou link da música</div>
+      <div class="by" id="by">e sua música entra na fila</div>
+      <div class="bar"><div id="prog"></div></div>
+      <div class="meta"><span id="time"></span><span id="votes"></span></div>
+    </div>
+  </div>
+  <div id="letra" class="letra" hidden><div id="linha"></div><div id="proxima"></div></div>
+  <div class="legenda">
+    <span><b>!musica</b> nome ou link</span><span><b>!pular</b> <i id="nVotos">3</i> votos</span><span><b>!remover</b> seu pedido</span>
+  </div>
+  <div id="toasts"></div>
+  <form id="controles" onsubmit="event.preventDefault(); eu('!musica ' + link.value); link.value = ''">
+    <input id="link" placeholder="nome da música ou link (YouTube, Spotify, playlist)" autocomplete="off">
+    <button>➕</button>
+    <button type="button" onclick="eu('!remover playlist')" title="Tirar a última playlist da fila">🗑️</button>
+    <button type="button" onclick="eu('!limpar')" title="Limpar fila">🧹</button>
+    <button type="button" onclick="zerarPodio()" title="Zerar o top 3 de músicas">🏆</button>
+  </form>
+</div>
+
+<dialog id="configuracoes" aria-labelledby="tituloConfiguracoes">
+  <form id="formConfiguracoes">
+    <h2 id="tituloConfiguracoes">Configura&ccedil;&otilde;es de m&uacute;sica</h2>
+    <fieldset>
+      <legend>Quem pode pular direto</legend>
+      <label><input type="checkbox" name="skipVip"> VIP</label>
+      <label><input type="checkbox" name="skipMod"> Mod</label>
+      <label><input type="checkbox" name="skipSub"> Sub</label>
+      <p>O dono do canal e quem pediu a faixa atual podem pular direto. Os demais votam.</p>
+    </fieldset>
+    <label><input type="checkbox" name="duplicadas"> Permitir m&uacute;sicas duplicadas na fila</label>
+    <p id="erroConfiguracoes" role="alert" hidden>O navegador bloqueou o salvamento. Tente novamente.</p>
+    <menu>
+      <button type="button" onclick="document.getElementById('configuracoes').close()">Cancelar</button>
+      <button type="submit">Salvar</button>
+    </menu>
+  </form>
+</dialog>
+<div id="leitores"></div>
+
+<script src="live.js"></script>  <!-- recados pros outros widgets (avatares dançam, ranking soma) -->
+<script>
+// sem o live.js (arquivo faltando) o overlay funciona igual, só não avisa os outros widgets
+window.Live = window.Live || { avisar() {} };
+
+// ===== EDITE AQUI (o OBS em "Arquivo local" não aceita ?canal= no endereço) =====
+const MEU_CANAL = 'ocarlito_';          // seu canal da Twitch, ex.: 'kakajamaica'
+const MINHA_PLAYLIST = '';     // link da playlist reserva (ou deixe vazio)
+const OBS_FONTE = 'Musica';    // nome EXATO desta fonte de navegador no OBS (pro atalho de pausar)
+const OBS_SENHA = '';          // senha do Servidor WebSocket do OBS
+const OBS_PORTA = 4455;
+// ================================================================================
+
+const P = new URLSearchParams(location.search);
+const CANAL = (P.get('canal') || MEU_CANAL).trim().toLowerCase().replace(/^#/, '');
+const VOTOS = +P.get('votos') || 3;
+const POR_PESSOA = +P.get('porPessoa') || 3;
+const MAX_MIN = +P.get('maxMin') || 10;
+const VOLUME = +(P.get('volume') ?? localStorage.getItem('volume') ?? 50);  // lembra o último !volume
+const MAX_PLAYLIST_MOD = 25;
+
+const $ = id => document.getElementById(id);
+
+const CHAVE_CONFIGURACOES = 'configuracoes-musica:' + CANAL;
+let configuracoes = { skipVip: true, skipMod: true, skipSub: false, duplicadas: false };
+try {
+  const salvas = JSON.parse(localStorage.getItem(CHAVE_CONFIGURACOES));
+  for (const chave of Object.keys(configuracoes)) {
+    if (typeof salvas?.[chave] === 'boolean') configuracoes[chave] = salvas[chave];
+  }
+} catch {}
+
+function abrirConfiguracoes() {
+  const campos = $('formConfiguracoes').elements;
+  for (const chave of Object.keys(configuracoes)) campos[chave].checked = configuracoes[chave];
+  $('erroConfiguracoes').hidden = true;
+  $('configuracoes').showModal();
+}
+
+$('formConfiguracoes').addEventListener('submit', evento => {
+  evento.preventDefault();
+  const campos = evento.currentTarget.elements;
+  const novas = Object.fromEntries(Object.keys(configuracoes).map(chave => [chave, campos[chave].checked]));
+  try {
+    localStorage.setItem(CHAVE_CONFIGURACOES, JSON.stringify(novas));
+  } catch {
+    $('erroConfiguracoes').hidden = false;
+    return;
+  }
+  configuracoes = novas;
+  $('configuracoes').close();
+});
+
+function podePularDireto(login, papeis) {
+  return login.toLowerCase() === CANAL || papeis.has('broadcaster')
+    || (configuracoes.skipVip && papeis.has('vip'))
+    || (configuracoes.skipMod && papeis.has('moderator'))
+    || (configuracoes.skipSub && papeis.has('subscriber'));
+}
+
+function idsProibidosNaFila() {
+  return new Set(configuracoes.duplicadas ? [] : [atual, ...fila].filter(Boolean).map(s => s.id));
+}
+
+let fila = [];               // [{id, title, nome, login}]
+let atual = null;            // reserva: true quando veio da playlist reserva
+const votos = new Set();
+let player, pronto = false, pausado = false;
+let reserva = [], iReserva = 0;
+
+try { fila = JSON.parse(localStorage.getItem('fila-musicas') || '[]'); } catch { fila = []; }
+const salvar = () => localStorage.setItem('fila-musicas', JSON.stringify([atual, ...fila].filter(s => s && !s.reserva)));
+
+function listaDoLink(txt) {
+  const m = txt.match(/[?&]list=([\w-]{10,})/);
+  return m ? m[1] : null;
+}
+const RESERVA_TXT = (P.get('playlist') || MINHA_PLAYLIST).trim();
+// P.get('list'): quando o link é colado sem codificar, o "&list=" vira um parâmetro da própria URL
+const RESERVA = listaDoLink(RESERVA_TXT) || (/^[\w-]{10,}$/.test(RESERVA_TXT) ? RESERVA_TXT : '') || P.get('list') || '';
+
+// Lê os IDs de uma playlist com um player escondido (sem chave de API). [] se falhar.
+function idsDaPlaylist(lista, videoId) {
+  return new Promise(res => {
+    const caixa = document.createElement('div'), div = document.createElement('div');
+    caixa.append(div);
+    $('leitores').append(caixa);
+    let feito = false, p;
+    const fim = ids => {
+      if (feito) return;
+      feito = true; clearTimeout(t);
+      try { p.destroy(); } catch {}
+      caixa.remove();  // só o deste leitor: pode ter outro lendo ao mesmo tempo
+      res(ids || []);
+    };
+    const t = setTimeout(() => fim([]), 15000);
+    p = new YT.Player(div, {
+      width: 200, height: 200, ...(videoId && { videoId }),
+      playerVars: { listType: 'playlist', list: lista, autoplay: 0 },
+      events: {
+        onReady: () => {
+          const tenta = n => {
+            const ids = p.getPlaylist && p.getPlaylist();
+            if (ids && ids.length) fim(ids);
+            else if (n) setTimeout(() => tenta(n - 1), 500);
+            else fim([]);
+          };
+          tenta(20);
+        },
+        onError: () => fim([]),
+      },
+    });
+  });
+}
+
+// Aceita youtu.be, watch?v=, shorts, embed, live, music.youtube.com e m.youtube.com
+function idDoLink(txt) {
+  const m = txt.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:\S*?&)?v=|shorts\/|embed\/|live\/))([\w-]{11})(?![\w-])/i);
+  return m ? m[1] : null;
+}
+
+// Spotify não toca fora do app dele: pega o nome da faixa e toca a mesma música do YouTube Music
+const spotifyDoLink = txt => (txt.match(/(?:open\.spotify\.com\/(?:intl-[\w-]+\/)?track\/|spotify:track:)(\w{22})/i) || [])[1] || null;
+// shortcut: busca numa instância pública do Piped (sem chave); se ela cair, troque o endereço por outra que funcione
+const PIPED = 'https://api.piped.private.coffee';
+// Procura pelo nome no YouTube Music e fica com o 1º resultado; null se não achar
+async function buscarMusica(nome) {
+  try {
+    const busca = await (await fetch(`${PIPED}/search?filter=music_songs&q=${encodeURIComponent(nome)}`)).json();
+    return idDoLink('youtu.be' + busca.items.find(i => i.type === 'stream').url.replace('/watch?v=', '/'));
+  } catch { return null; }  // sem rede, Piped fora ou nada achado
+}
+async function idDoSpotify(faixa) {
+  try {
+    const r = await fetch('https://open.spotify.com/oembed?url=https://open.spotify.com/track/' + faixa);
+    return buscarMusica((await r.json()).title);  // o Spotify só dá o nome da faixa, sem artista
+  } catch { return null; }
+}
+
+// null = vídeo privado/removido/embed bloqueado; '' = não deu pra checar (o player preenche o título depois)
+async function titulo(id) {
+  const url = encodeURIComponent('https://www.youtube.com/watch?v=' + id);
+  for (const api of ['https://www.youtube.com/oembed?format=json&url=', 'https://noembed.com/embed?url=']) {
+    try {
+      const r = await fetch(api + url);
+      if (!r.ok) return null;
+      return (await r.json()).title || null;
+    } catch { /* bloqueado por CORS ou sem rede: tenta o próximo */ }
+  }
+  return '';
+}
+
+function toast(texto, tipo = '') {
+  const el = document.createElement('div');
+  el.className = 'toast ' + tipo;
+  el.textContent = texto;
+  $('toasts').append(el);
+  setTimeout(() => el.remove(), 5000);
+  while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
+}
+
+let estadoAvisado = '';
+function render() {
+  const estado = !atual ? 'parado' : pausado ? 'pausado' : 'tocando';
+  if (estado !== estadoAvisado) Live.avisar('musica', { estado });
+  estadoAvisado = estado;
+  $('card').classList.toggle('idle', !atual);
+  $('app').classList.toggle('vazia', !fila.length && (!atual || !!atual.reserva));  // nenhum pedido do chat
+  $('card').classList.toggle('pausado', !!atual && pausado);
+  $('label').textContent = !atual ? 'FILA DE MÚSICAS' : pausado ? 'PAUSADO' : 'TOCANDO AGORA';
+  $('title').textContent = atual ? (atual.title || 'Carregando…') : 'Mande !musica + nome ou link da música';
+  $('by').innerHTML = '';
+  if (atual && atual.rel) $('by').textContent = 'relacionada à última pedida · peça a sua com !musica';
+  else if (atual && atual.reserva) $('by').textContent = 'playlist do canal · peça a sua com !musica';
+  else if (atual) { $('by').append('pedido por '); const b = document.createElement('b'); b.textContent = '@' + atual.nome; $('by').append(b); }
+  else $('by').textContent = 'e sua música entra na fila';
+  $('votes').textContent = atual && votos.size ? `!pular ${votos.size}/${VOTOS}` : '';
+  if (!atual) { $('prog').style.width = 0; $('time').textContent = ''; }
+}
+
+// ===== Top 3 de quem mais colocou música (salvo até zerar no 🏆 do painel) =====
+// conta quando a música começa a tocar, não no pedido: assim pedir e tirar da fila não sobe ninguém
+let podio = {};  // { login: {nome, n} }  ("top" não dá: é nome reservado do navegador)
+try { podio = JSON.parse(localStorage.getItem('podio-musicas') || '{}'); } catch {}
+const MEDALHA = ['👑', '🥈', '🥉'];
+
+function renderPodio() {
+  const tres = Object.values(podio).sort((a, b) => b.n - a.n).slice(0, 3);
+  $('podio').hidden = !tres.length;
+  $('podio').replaceChildren(Object.assign(document.createElement('span'), { className: 'rot', textContent: 'TOP DJs' }),
+    ...tres.map((p, i) => {
+      const s = document.createElement('span');
+      s.append(MEDALHA[i] + ' ', Object.assign(document.createElement('b'), { textContent: p.nome }), ' ',
+               Object.assign(document.createElement('i'), { textContent: p.n }));
+      return s;
+    }));
+}
+
+function contarMusica(s) {
+  if (s.login === CANAL) return;  // o dono do canal não concorre
+  const p = podio[s.login] = podio[s.login] || { nome: s.nome, n: 0 };
+  p.nome = s.nome; p.n++;
+  localStorage.setItem('podio-musicas', JSON.stringify(podio));
+  renderPodio();
+}
+const zerarPodio = () => { podio = {}; localStorage.setItem('podio-musicas', '{}'); renderPodio(); };
+
+const historico = [];  // músicas que já tocaram, pro botão de voltar (não é salvo se a fonte recarregar)
+
+function voltar() {
+  if (!pronto) return;
+  if (!historico.length) return atual && player.seekTo(0);  // nada antes: recomeça a atual
+  if (atual && !atual.reserva) fila.unshift(atual);         // a atual volta pro topo da fila
+  atual = historico.pop();
+  atual.checado = false;  // pra buscar a letra de novo quando começar
+  letra = [];
+  votos.clear();
+  salvar(); render();
+  player.loadVideoById(atual.id);
+}
+
+function tocarProxima() {
+  if (!pronto) return;
+  if (atual) historico.push(atual);
+  if (historico.length > 20) historico.shift();
+  // ordem: fila do chat → relacionadas à última pedida → playlist reserva
+  atual = fila.shift()
+    || (relacionadas.length ? { id: relacionadas.shift(), title: '', nome: 'relacionadas', reserva: true, rel: true } : null)
+    || (reserva.length ? { id: reserva[iReserva++ % reserva.length], title: '', nome: 'playlist', reserva: true } : null);
+  letra = [];
+  votos.clear();
+  salvar(); render();
+  if (atual) player.loadVideoById(atual.id); else player.stopVideo();
+  if (atual && !atual.reserva) { buscarRelacionadas(atual); contarMusica(atual); }
+}
+
+// ===== Letra sincronizada (lrclib.net, grátis e sem chave) =====
+let letra = [];  // [[segundos, texto]] da música atual; vazio = sem letra
+// "Artista ft. X - Música (Official Video) | Canal" → "Artista Música"
+const limparTitulo = t => t.split('|')[0].replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s(ft|feat)\.?\s[^-]*/gi, ' ').replace(/\s-\s/, ' ').replace(/\s+/g, ' ').trim();
+const lerLrc = txt => txt.split('\n').map(l => l.match(/^\[(\d+):(\d+(?:\.\d+)?)\]\s*(.*)/)).filter(Boolean).map(m => [m[1] * 60 + +m[2], m[3]]);
+
+// A duração de um cadastro sozinho mente (tem letra do álbum cadastrada com a duração do clipe),
+// então vale a duração que a maioria dos resultados da mesma música diz (mediana).
+// shortcut: clipe com intro/final diferente do álbum fica sem letra, pra não sair fora de tempo
+function escolherLetra(resultados, duracao) {
+  const sinc = resultados.filter(x => x.syncedLyrics);
+  if (!sinc.length) return null;
+  const nome = x => x.trackName.toLowerCase().replace(/\(.*?\)/g, '').trim();
+  const mesma = sinc.filter(x => nome(x) === nome(sinc[0]));
+  const real = mesma.map(x => x.duration).sort((a, b) => a - b)[mesma.length >> 1];
+  if (Math.abs(real - duracao) > 8) return null;
+  return mesma.find(x => Math.abs(x.duration - real) < 3).syncedLyrics;
+}
+
+async function buscarLetra(s, duracao) {
+  if (!/lyric|letra/i.test(s.title)) return;  // só lyric video: clipe e show costumam sair fora de tempo
+  try {
+    const r = await fetch('https://lrclib.net/api/search?q=' + encodeURIComponent(limparTitulo(s.title)));
+    const lrc = escolherLetra(await r.json(), duracao);
+    if (lrc && atual === s) letra = lerLrc(lrc);
+  } catch { /* sem rede ou site fora: fica sem letra */ }
+}
+
+// Mix do YouTube (playlist "RD" + id) = músicas relacionadas; já deixa pronto enquanto a pedida toca
+let relacionadas = [], ultimoPedido = null;
+async function buscarRelacionadas(pedido) {
+  ultimoPedido = pedido; relacionadas = [];
+  const ids = await idsDaPlaylist('RD' + pedido.id, pedido.id);
+  if (ultimoPedido !== pedido) return;  // outro pedido tocou enquanto buscava
+  const ja = new Set([pedido, ...historico, ...fila].map(s => s.id));
+  relacionadas = ids.filter(i => !ja.has(i));
+  if (!relacionadas.length) toast('⚠️ Não achei músicas relacionadas a essa', 'erro');
+}
+
+async function pedirPlaylist(nome, login, mod, lista) {
+  if (!pronto) return toast(`@${nome}, o player ainda está carregando, tenta de novo`, 'erro');
+  const calcularVagas = () => mod ? MAX_PLAYLIST_MOD : POR_PESSOA - fila.filter(s => s.login === login).length;
+  const vagas = calcularVagas();
+  if (vagas <= 0) return toast("@" + nome + ", você já atingiu o limite de pedidos na fila", "erro");
+  const listaIds = await idsDaPlaylist(lista);
+  if (!listaIds.length) return toast("@" + nome + ", não consegui ler essa playlist (é pública?)", "erro");
+  const proibidos = idsProibidosNaFila();
+  const candidatos = configuracoes.duplicadas ? listaIds : [...new Set(listaIds)];
+  const ids = candidatos.filter(id => !proibidos.has(id)).slice(0, vagas);
+  if (!ids.length) return toast("@" + nome + ", as músicas dessa playlist já estão na fila", "erro");
+  const titulos = await Promise.all(ids.map(titulo));
+  const pl = Date.now();
+  const ocupados = idsProibidosNaFila();
+  const novas = [];
+  const vagasRestantes = calcularVagas();
+  if (vagasRestantes <= 0) return toast("@" + nome + ", você já atingiu o limite de pedidos na fila", "erro");
+  for (const [i, id] of ids.entries()) {
+    if (novas.length >= vagasRestantes) break;
+    if (titulos[i] === null || ocupados.has(id)) continue;
+    novas.push({ id, title: titulos[i], nome, login, pl });
+    if (!configuracoes.duplicadas) ocupados.add(id);
+  }
+  if (!novas.length && ids.every(id => ocupados.has(id)))
+    return toast("@" + nome + ", as músicas dessa playlist já estão na fila", "erro");
+  if (!novas.length) return toast(`@${nome}, nenhuma música dessa playlist pode tocar aqui`, 'erro');
+  fila.push(...novas);
+  salvar(); render();
+  toast(`🎶 @${nome} colocou ${novas.length} músicas da playlist`);
+  Live.avisar('pontos', { login, nome, pts: 2 });
+  Live.avisar('balao', { login, nome, texto: '🎶' });
+  if (!atual || atual.reserva) tocarProxima();
+}
+
+async function pedir(nome, login, mod, txt) {
+  if (/spotify\.com\/(?:intl-[\w-]+\/)?(?:playlist|album)\//i.test(txt))
+    return toast(`@${nome}, do Spotify só dá pra pedir música avulsa, não playlist/álbum`, 'erro');
+  const faixa = spotifyDoLink(txt);
+  const busca = !faixa && !/https?:\/\/|youtu|spotify/i.test(txt) && txt.trim();  // sem link: é o nome da música
+  const id = faixa ? await idDoSpotify(faixa) : busca ? await buscarMusica(busca) : idDoLink(txt);
+  if ((faixa || busca) && !id) return toast(`@${nome}, não achei essa música no YouTube`, 'erro');
+  const lista = listaDoLink(txt);
+  if (!id && lista) return pedirPlaylist(nome, login, mod, lista);
+  if (!id) return toast(`@${nome}, manda o nome ou o link: !musica nome da música`, 'erro');
+  const t = await titulo(id);
+  if (t === null) return toast(`@${nome}, esse vídeo não pode ser tocado aqui`, 'erro');
+  if (idsProibidosNaFila().has(id)) return toast(`@${nome}, essa já está na fila`, 'erro');
+  if (!mod && fila.filter(s => s.login === login).length >= POR_PESSOA)
+    return toast(`@${nome}, você já tem ${POR_PESSOA} na fila, espera tocar`, 'erro');
+  fila.push({ id, title: t, nome, login });
+  salvar(); render();
+  toast(`🎵 @${nome} pediu: ${t || 'nova música'}`);
+  Live.avisar('pontos', { login, nome, pts: 2 });
+  Live.avisar('balao', { login, nome, texto: '🎵' });
+  if (!atual || atual.reserva) tocarProxima();  // pedido do chat corta a música da reserva
+}
+
+function pular(nome, login, direto) {
+  if (!atual) return;
+  if (direto || login === atual.login) { toast(`⏭️ @${nome} pulou a música`); return tocarProxima(); }
+  votos.add(login);
+  if (votos.size >= VOTOS) { toast('⏭️ O chat votou e pulou a música'); return tocarProxima(); }
+  render();
+}
+
+// Tira da fila a última playlist da pessoa (mod: a última de qualquer um); se ela estiver tocando, pula
+function removerPlaylist(nome, login, mod) {
+  const alvo = [atual, ...fila].filter(s => s && s.pl && (mod || s.login === login)).pop();
+  if (!alvo) return toast(`@${nome}, não tem playlist ${mod ? '' : 'sua '}na fila`, 'erro');
+  const tocando = atual && atual.pl === alvo.pl;
+  const antes = fila.length;
+  fila = fila.filter(s => s.pl !== alvo.pl);
+  toast(`🗑️ @${nome} tirou a playlist (${antes - fila.length + (tocando ? 1 : 0)} músicas)`);
+  if (tocando) return tocarProxima();
+  salvar(); render();
+}
+
+function comando(nome, login, mod, msg, papeis = new Set()) {
+  const [cmd = '', ...resto] = msg.trim().split(/\s+/);
+  switch (cmd.toLowerCase()) {
+    case '!musica': case '!música': case '!sr':
+      return pedir(nome, login, mod, resto.join(' '));
+    case '!pular': case '!skip':
+      return pular(nome, login, podePularDireto(login, papeis));
+    case '!removerplaylist':
+      return removerPlaylist(nome, login, mod);
+    case '!remover': {
+      if (/^playlist$/i.test(resto[0] || '')) return removerPlaylist(nome, login, mod);
+      const i = fila.map(s => s.login).lastIndexOf(login);
+      if (i >= 0) { fila.splice(i, 1); salvar(); render(); toast(`🗑️ @${nome} tirou o pedido da fila`); }
+      return;
+    }
+    case '!pausar': case '!pause':      // só você e os mods; manda de novo pra voltar
+      if (mod && atual) pausado ? player.playVideo() : player.pauseVideo();
+      return;
+    case '!continuar': case '!play':
+      if (mod && atual) player.playVideo();
+      return;
+    case '!volume': case '!vol': {    // só você e os mods
+      if (!mod || !pronto) return;
+      const v = Number(resto[0]);
+      if (!resto[0] || !Number.isInteger(v) || v < 0 || v > 100)
+        return toast(`🔊 Volume está em ${player.getVolume()} · use !volume 0 a 100`, 'erro');
+      player.setVolume(v);
+      if (v) player.unMute();
+      localStorage.setItem('volume', v);
+      return toast(`🔊 Volume ${v}`);
+    }
+    case '!limpar':
+      if (mod) { fila = []; salvar(); render(); toast('🧹 Fila limpa'); }
+  }
+}
+
+// botões do painel: mesmo caminho do chat, como se você tivesse digitado (conta como mod)
+const eu = msg => comando(CANAL, CANAL, true, msg);
+
+// Chat da Twitch em modo anônimo (só leitura), sem token
+function conectar() {
+  const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+  ws.onopen = () => {
+    ws.send('CAP REQ :twitch.tv/tags');
+    ws.send('PASS SCHMOOPIIE');
+    ws.send('NICK justinfan' + Math.floor(Math.random() * 1e5));
+    ws.send('JOIN #' + CANAL);
+  };
+  ws.onmessage = e => e.data.split('\r\n').forEach(linha => {
+    if (linha.startsWith('PING')) return ws.send('PONG :tmi.twitch.tv');
+    const m = linha.match(/^@(\S+) :(\w+)!\S+ PRIVMSG #\S+ :(.*)$/);
+    if (!m) return;
+    const tags = Object.fromEntries(m[1].split(';').map(t => t.split('=')));
+    const papeis = new Set((tags.badges || '').split(',').map(badge => badge.split('/')[0]));
+    const mod = ['broadcaster', 'moderator', 'vip'].some(papel => papeis.has(papel));
+    comando(tags['display-name'] || m[2], m[2], mod, m[3], papeis);
+  });
+  ws.onclose = () => setTimeout(conectar, 3000);
+}
+
+// ===== Atalho do OBS: mutar esta fonte pausa, desmutar continua =====
+// Usa o Servidor WebSocket que já vem no OBS 28+ (Ferramentas → Configurações do servidor WebSocket).
+function sha256b64(texto) {  // a senha do OBS é conferida com SHA-256 (crypto.subtle não existe em "Arquivo local")
+  const primos = []; for (let n = 2; primos.length < 64; n++) if (primos.every(p => n % p)) primos.push(n);
+  const frac = x => (x - Math.floor(x)) * 4294967296 | 0;
+  const K = primos.map(p => frac(Math.cbrt(p))), H = primos.slice(0, 8).map(p => frac(Math.sqrt(p)));
+  const b = [...new TextEncoder().encode(texto)], bits = b.length * 8;
+  b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+  for (let i = 7; i >= 0; i--) b.push(i > 3 ? 0 : (bits >>> (i * 8)) & 255);
+  const ror = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < b.length; o += 64) {
+    const w = [];
+    for (let i = 0; i < 64; i++) {
+      if (i < 16) w[i] = (b[o + 4*i] << 24) | (b[o + 4*i + 1] << 16) | (b[o + 4*i + 2] << 8) | b[o + 4*i + 3];
+      else w[i] = (w[i-16] + (ror(w[i-15], 7) ^ ror(w[i-15], 18) ^ (w[i-15] >>> 3))
+                 + w[i-7] + (ror(w[i-2], 17) ^ ror(w[i-2], 19) ^ (w[i-2] >>> 10))) | 0;
+    }
+    let [a, bb, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    [a, bb, c, d, e, f, g, h].forEach((v, i) => H[i] = (H[i] + v) | 0);
+  }
+  return btoa(String.fromCharCode(...H.flatMap(v => [v >>> 24, (v >>> 16) & 255, (v >>> 8) & 255, v & 255])));
+}
+
+function aplicarMudo(mudo) {
+  if (pronto && atual) mudo ? player.pauseVideo() : player.playVideo();
+}
+
+function conectarObs() {
+  const ws = new WebSocket('ws://127.0.0.1:' + OBS_PORTA);
+  ws.onmessage = e => {
+    const { op, d } = JSON.parse(e.data);
+    if (op === 0) {         // Hello: responde com a senha (se o OBS pedir) e pede eventos de áudio (Inputs = 8)
+      const a = d.authentication;
+      const auth = a ? sha256b64(sha256b64(OBS_SENHA + a.salt) + a.challenge) : undefined;
+      ws.send(JSON.stringify({ op: 1, d: { rpcVersion: 1, authentication: auth, eventSubscriptions: 8 } }));
+    } else if (op === 2) {  // conectado: pergunta se a fonte já começou mutada
+      ws.send(JSON.stringify({ op: 6, d: { requestType: 'GetInputMute', requestId: 'mudo', requestData: { inputName: OBS_FONTE } } }));
+    } else if (op === 7 && d.requestId === 'mudo') {
+      if (d.requestStatus.result) aplicarMudo(d.responseData.inputMuted);
+      else toast(`⚠️ Atalho: não achei a fonte "${OBS_FONTE}" no OBS`, 'erro');
+    } else if (op === 5 && d.eventType === 'InputMuteStateChanged' && d.eventData.inputName === OBS_FONTE) {
+      aplicarMudo(d.eventData.inputMuted);
+    }
+  };
+  ws.onclose = e => {
+    if (e.code === 4009) return toast('⚠️ Atalho: senha do WebSocket do OBS errada', 'erro');  // não insiste com senha errada
+    setTimeout(conectarObs, 10000);  // OBS sem o servidor ligado: tenta de novo depois
+  };
+}
+
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('player', {
+    width: 356, height: 200,
+    playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1 },
+    events: {
+      onReady: async () => {
+        player.setVolume(VOLUME);
+        if (RESERVA) {
+          reserva = (await idsDaPlaylist(RESERVA)).sort(() => Math.random() - .5);
+          if (!reserva.length) toast('⚠️ Não consegui ler a playlist reserva (ela é pública?)', 'erro');
+        }
+        pronto = true;
+        if (!atual) tocarProxima();
+      },
+      onStateChange: e => {
+        // aviso só quando muda de verdade (o buffering não conta)
+        if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.PLAYING) {
+          const agora = e.data === YT.PlayerState.PAUSED;
+          if (agora !== pausado && atual && atual.checado) toast(agora ? '⏸️ Música pausada' : '▶️ Música voltou');
+          pausado = agora; render();
+        }
+        if (e.data === YT.PlayerState.ENDED) return tocarProxima();
+        if (e.data !== YT.PlayerState.PLAYING || !atual || atual.checado) return;
+        atual.checado = true;
+        if (!atual.title) { atual.title = player.getVideoData().title; salvar(); render(); }
+        buscarLetra(atual, player.getDuration());
+        if (player.getDuration() > MAX_MIN * 60) { toast(`⏱️ Passa de ${MAX_MIN} min, pulando`, 'erro'); tocarProxima(); }
+      },
+      onError: () => {
+        // tira da reserva pra não ficar repetindo um vídeo bloqueado
+        if (atual && atual.reserva) reserva = reserva.filter(i => i !== atual.id);
+        else toast('⚠️ Esse vídeo não deixa tocar fora do YouTube, pulando', 'erro');
+        tocarProxima();
+      },
+    },
+  });
+}
+
+const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+setInterval(() => {
+  $('letra').hidden = !(atual && letra.length);
+  if (!atual || !pronto || !player.getDuration) return;
+  const d = player.getDuration(), t = player.getCurrentTime();
+  if (!d) return;
+  $('prog').style.width = (t / d * 100) + '%';
+  $('time').textContent = `${mmss(t)} / ${mmss(d)}`;
+  if (!letra.length) return;
+  const i = letra.findLastIndex(([s]) => s <= t);
+  $('linha').textContent = (letra[i] && letra[i][1]) || '♪';
+  $('proxima').textContent = (letra[i + 1] && letra[i + 1][1]) || '';
+}, 250);  // 4x por segundo pra letra não atrasar
+
+// auto-teste da letra
+console.assert(limparTitulo('Anitta ft. Cardi B - Envolver (Official Video) | Warner') === 'Anitta Envolver');
+console.assert(limparTitulo('Queen - Bohemian Rhapsody [Remastered]') === 'Queen Bohemian Rhapsody');
+console.assert(JSON.stringify(lerLrc('[00:12.50] Oi\n[01:02.00]\nlixo')) === '[[12.5,"Oi"],[62,""]]');
+{ // clipe de 297s com cadastro mentiroso de 297s, mas a música real tem 256s → sem letra
+  const r = (d, l = 'x') => ({ trackName: 'Many Men (Wish Death)', duration: d, syncedLyrics: l });
+  console.assert(escolherLetra([r(256), r(297), r(257), r(256), r(298)], 297) === null);
+  console.assert(escolherLetra([r(256, 'album'), r(297), r(257, 'album')], 258) === 'album');
+}
+// auto-teste do leitor de links (aparece no console se quebrar)
+console.assert(idDoLink('https://www.youtube.com/watch?v=dQw4w9WgXcQ') === 'dQw4w9WgXcQ');
+console.assert(idDoLink('youtu.be/dQw4w9WgXcQ?t=10') === 'dQw4w9WgXcQ');
+console.assert(idDoLink('https://music.youtube.com/watch?list=x&v=dQw4w9WgXcQ') === 'dQw4w9WgXcQ');
+console.assert(idDoLink('https://youtube.com/shorts/dQw4w9WgXcQ') === 'dQw4w9WgXcQ');
+console.assert(idDoLink('https://exemplo.com/watch?v=dQw4w9WgXcQ') === null);
+console.assert(idDoLink('https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG') === null);
+console.assert(spotifyDoLink('https://open.spotify.com/intl-pt/track/2Fxmhks0bxGSBdJ92vM42m?si=abc') === '2Fxmhks0bxGSBdJ92vM42m');
+console.assert(spotifyDoLink('spotify:track:2Fxmhks0bxGSBdJ92vM42m') === '2Fxmhks0bxGSBdJ92vM42m');
+console.assert(spotifyDoLink('https://open.spotify.com/album/2Fxmhks0bxGSBdJ92vM42m') === null);
+console.assert(listaDoLink('https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG') === 'PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG');
+
+const alternarCompacto = () => localStorage.setItem('compacto', $('app').classList.toggle('compacto') ? '1' : '');
+$('app').classList.toggle('compacto', !!localStorage.getItem('compacto'));  // lembra o último modo
+
+$('nVotos').textContent = VOTOS;
+render(); renderPodio();
+if (CANAL) conectar();
+else { $('title').textContent = 'Falta o canal na URL'; $('by').textContent = 'adicione ?canal=SEUCANAL no fim do endereço'; }
+if (window.obsstudio) conectarObs();  // só dentro do OBS
+</script>
+<script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

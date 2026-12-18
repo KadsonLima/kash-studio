@@ -1,0 +1,88 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { imageSize } from 'image-size';
+import { HttpError, requireUser } from '../auth.ts';
+import { limitsFor } from '../plans.ts';
+import type { AppCtx } from '../app.ts';
+
+// the real format comes from the bytes, never from the file name or the browser's content-type
+export function sniffImage(b: Buffer): { mime: string; ext: string } | null {
+  if (b.length < 12) return null;
+  if (b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { mime: 'image/png', ext: 'png' };
+  if (b.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return { mime: 'image/jpeg', ext: 'jpg' };
+  if (b.subarray(0, 6).toString('latin1') === 'GIF87a' || b.subarray(0, 6).toString('latin1') === 'GIF89a') return { mime: 'image/gif', ext: 'gif' };
+  if (b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP') return { mime: 'image/webp', ext: 'webp' };
+  return null;
+}
+
+const MAX_SIDE = 4096;
+export const CATEGORIES = ['geral', 'avatar', 'logo', 'moldura', 'fundo', 'decoracao'] as const;
+
+export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
+  const root = resolve(env.STORAGE_DIR);
+  const path = (key: string) => join(root, key);
+
+  app.get('/api/assets', async req => {
+    const u = requireUser(req);
+    const [items, used] = await Promise.all([
+      db.asset.findMany({ where: { userId: u.id }, orderBy: { createdAt: 'desc' } }),
+      db.asset.aggregate({ where: { userId: u.id }, _sum: { size: true } }),
+    ]);
+    return { items, usedBytes: used._sum.size ?? 0, quotaBytes: limitsFor(u).storageMb * 1024 * 1024 };
+  });
+
+  app.post('/api/assets', { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async req => {
+    const u = requireUser(req);
+    const file = await req.file({ limits: { fileSize: env.MAX_UPLOAD_MB * 1024 * 1024, files: 1 } });
+    if (!file) throw new HttpError(400, 'envie um arquivo');
+    const buf = await file.toBuffer().catch(() => { throw new HttpError(413, `arquivo maior que ${env.MAX_UPLOAD_MB} MB`); });
+    if (file.file.truncated) throw new HttpError(413, `arquivo maior que ${env.MAX_UPLOAD_MB} MB`);
+    const kind = sniffImage(buf);
+    if (!kind) throw new HttpError(415, 'formato não aceito: use PNG, GIF, JPEG ou WebP');
+    let dim: { width?: number; height?: number };
+    try { dim = imageSize(buf); } catch { throw new HttpError(415, 'imagem corrompida'); }
+    if (!dim.width || !dim.height || dim.width > MAX_SIDE || dim.height > MAX_SIDE) throw new HttpError(400, `dimensões máximas ${MAX_SIDE}×${MAX_SIDE}`);
+    const used = (await db.asset.aggregate({ where: { userId: u.id }, _sum: { size: true } }))._sum.size ?? 0;
+    if (used + buf.length > limitsFor(u).storageMb * 1024 * 1024) throw new HttpError(413, 'seu espaço de armazenamento acabou');
+    const fields = file.fields as Record<string, { value?: unknown } | undefined>;
+    const name = String(fields.name?.value ?? file.filename).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) || 'imagem';
+    const category = CATEGORIES.includes(fields.category?.value as never) ? String(fields.category!.value) : 'geral';
+    const asset = await db.asset.create({ data: { userId: u.id, name, category, mime: kind.mime, size: buf.length, width: dim.width, height: dim.height, storageKey: '' } });
+    const key = `${u.id}/${asset.id}.${kind.ext}`;
+    await mkdir(join(root, u.id), { recursive: true });
+    await writeFile(path(key), buf);
+    return db.asset.update({ where: { id: asset.id }, data: { storageKey: key } });
+  });
+
+  app.patch('/api/assets/:id', async req => {
+    const u = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const b = z.object({ name: z.string().trim().min(1).max(80).optional(), category: z.enum(CATEGORIES).optional() }).parse(req.body);
+    const r = await db.asset.updateMany({ where: { id, userId: u.id }, data: b });
+    if (!r.count) throw new HttpError(404, 'não encontrado');
+    return { ok: true };
+  });
+
+  app.delete('/api/assets/:id', async req => {
+    const u = requireUser(req);
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const a = await db.asset.findFirst({ where: { id, userId: u.id } });
+    if (!a) throw new HttpError(404, 'não encontrado');
+    await db.asset.delete({ where: { id } });
+    await rm(path(a.storageKey), { force: true });
+    return { ok: true };
+  });
+
+  // public by unguessable id: OBS loads these without a session. Served as plain images only.
+  app.get('/media/:id', async (req, reply) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    const a = await db.asset.findUnique({ where: { id } });
+    if (!a || !a.storageKey) throw new HttpError(404, 'não encontrado');
+    const body = await readFile(path(a.storageKey)).catch(() => null);
+    if (!body) throw new HttpError(404, 'não encontrado');
+    return reply.headers({ 'content-type': a.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff',
+      'content-security-policy': "default-src 'none'; sandbox", 'cross-origin-resource-policy': 'cross-origin' }).send(body);
+  });
+}

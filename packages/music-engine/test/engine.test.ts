@@ -1,0 +1,310 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { DEFAULT_MUSIC_SETTINGS, type MusicSettings, type Role } from '@kash/contracts';
+import { MusicEngine, SearchUnavailable, type Resolver, type VideoInfo, type Actor } from '../src/engine.ts';
+
+const vid = (n: number) => `vid${String(n).padStart(8, '0')}`;  // 11 chars like a YouTube id
+const link = (n: number) => `https://youtu.be/${vid(n)}`;
+
+function fakeResolver(over: Partial<Resolver> = {}): Resolver {
+  return {
+    search: async q => (q === 'nada' ? null : { videoId: vid(99) }),
+    videos: async ids => new Map(ids.map(id => [id, id === vid(66) ? null : ({ title: `Song ${id}`, durationSec: 200 } as VideoInfo)])),
+    spotifyTitle: async () => 'Spotify Song',
+    playlist: async () => [vid(10), vid(11), vid(11), vid(12), vid(13), vid(14)],
+    lyrics: async () => [[1, 'oi']],
+    ...over,
+  };
+}
+
+const user = (login: string, ...roles: Role[]): Actor => ({ login, name: login.toUpperCase(), roles: new Set(roles) });
+const viewer = user('fulano'), other = user('beltrano'), mod = user('moddy', 'moderator'), owner = user('canal', 'broadcaster');
+
+let notices: { kind: string; text: string; cmd?: string }[], events: string[], clock: number;
+function make(settings: Partial<MusicSettings> = {}, resolver = fakeResolver()) {
+  notices = []; events = []; clock = 1_000_000;
+  return new MusicEngine({
+    channelLogin: 'canal', resolver, now: () => clock,
+    settings: { ...structuredClone(DEFAULT_MUSIC_SETTINGS), ...settings },
+    effects: { changed() {}, event: t => events.push(t), notice: (n, cmd) => notices.push({ kind: n.kind, text: n.text, cmd }), seek() {} },
+  });
+}
+const lastNotice = () => notices.at(-1)!;
+
+describe('requests', () => {
+  let e: MusicEngine;
+  beforeEach(() => { e = make(); });
+
+  it('a link starts playing immediately when idle, next ones queue', async () => {
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(viewer, `!sr ${link(2)}`);
+    const s = e.publicState();
+    expect(s.current?.videoId).toBe(vid(1));
+    expect(s.queue.map(t => t.videoId)).toEqual([vid(2)]);
+    expect(s.playId).toBe(1);
+    expect(lastNotice().text).toContain('pediu: Song');
+  });
+
+  it('searches by name and through spotify', async () => {
+    await e.handleChat(viewer, '!musica evidências chitãozinho');
+    expect(e.publicState().current?.videoId).toBe(vid(99));
+    await e.handleChat(other, '!musica https://open.spotify.com/intl-pt/track/2Fxmhks0bxGSBdJ92vM42m?si=x');
+    expect(lastNotice().text).toMatch(/já está na fila/);  // spotify resolved to the same video → duplicate
+    await e.handleChat(other, '!musica nada');
+    expect(lastNotice().kind).toBe('error');
+  });
+
+  it('rejects spotify albums, unknown links and unplayable videos', async () => {
+    await e.handleChat(viewer, '!musica https://open.spotify.com/album/2Fxmhks0bxGSBdJ92vM42m');
+    expect(lastNotice().text).toMatch(/avulsa/);
+    await e.handleChat(viewer, '!musica https://exemplo.com/watch?v=dQw4w9WgXcQ');
+    expect(lastNotice().text).toMatch(/manda o nome ou o link/);
+    await e.handleChat(viewer, `!musica ${link(66)}`);
+    expect(lastNotice().text).toMatch(/não pode ser tocado/);
+    expect(e.publicState().current).toBeNull();
+  });
+
+  it('name search off → clear message', async () => {
+    e = make({}, fakeResolver({ search: async () => { throw new SearchUnavailable(); } }));
+    await e.handleChat(viewer, '!musica alguma coisa');
+    expect(lastNotice().text).toMatch(/busca por nome está desligada/);
+  });
+
+  it('blocks duplicates unless allowed', async () => {
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(other, `!musica ${link(1)}`);
+    expect(lastNotice().text).toMatch(/já está na fila/);
+    e.settings.rules.allowDuplicates = true;
+    await e.handleChat(other, `!musica ${link(1)}`);
+    expect(e.publicState().queue).toHaveLength(1);
+  });
+
+  it('per-user limit, bypassed by mods', async () => {
+    for (let i = 1; i <= 5; i++) await e.handleChat(viewer, `!musica ${link(i)}`);
+    expect(e.publicState().queue.filter(t => t.requester?.login === 'fulano')).toHaveLength(3);  // 1 playing + 3 queued
+    expect(lastNotice().text).toMatch(/já tem 3 na fila/);
+    for (let i = 10; i <= 14; i++) await e.handleChat(mod, `!musica ${link(i)}`);
+    expect(e.publicState().queue.filter(t => t.requester?.login === 'moddy')).toHaveLength(5);
+  });
+
+  it('respects duration limits known at request time', async () => {
+    e.settings.rules.maxDurationSec = 120;
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(lastNotice().text).toMatch(/passa de 2 min/);
+  });
+
+  it('closed requests, blocked users, keywords and videos', async () => {
+    e.settings.rules.requestsOpen = false;
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(lastNotice().text).toMatch(/fechados/);
+    await e.handleChat(mod, `!musica ${link(1)}`);  // bypassLimits
+    expect(e.publicState().current?.videoId).toBe(vid(1));
+    e.settings.rules.requestsOpen = true;
+    e.settings.rules.blockedUsers = ['fulano'];
+    const before = notices.length;
+    await e.handleChat(viewer, `!musica ${link(2)}`);
+    expect(notices.length).toBe(before);  // ignored silently
+    e.settings.rules.blockedKeywords = ['song vid00000003'];
+    await e.handleChat(other, `!musica ${link(3)}`);
+    expect(lastNotice().text).toMatch(/bloqueada/);
+    e.settings.rules.blockedVideos = [vid(4)];
+    await e.handleChat(other, `!musica ${link(4)}`);
+    expect(lastNotice().text).toMatch(/bloqueada/);
+  });
+
+  it('permission matrix: only subscribers may request', async () => {
+    e.settings.permissions.request = ['subscriber'];
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(e.publicState().current).toBeNull();
+    await e.handleChat(user('sub', 'subscriber'), `!musica ${link(1)}`);
+    expect(e.publicState().current?.videoId).toBe(vid(1));
+  });
+
+  it('priority requests jump ahead of normal ones, in order', async () => {
+    e.settings.permissions.priority = ['vip'];
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(viewer, `!musica ${link(2)}`);
+    await e.handleChat(user('v1', 'vip'), `!musica ${link(3)}`);
+    await e.handleChat(user('v2', 'vip'), `!musica ${link(4)}`);
+    expect(e.publicState().queue.map(t => t.videoId)).toEqual([vid(3), vid(4), vid(2)]);
+  });
+
+  it('youtube playlist: dedupes, respects slots, removable as a group', async () => {
+    await e.handleChat(viewer, '!musica https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG');
+    const s = e.publicState();
+    expect([s.current, ...s.queue].map(t => t!.videoId)).toEqual([vid(10), vid(11), vid(12)]);  // maxPerUser 3
+    expect(new Set(s.queue.map(t => t.groupId)).size).toBe(1);
+    await e.handleChat(viewer, '!remover playlist');
+    expect(e.publicState().queue).toHaveLength(0);
+    expect(e.publicState().current).toBeNull();  // the playing one belonged to the playlist → skipped
+  });
+
+  it('!remover takes out the last own request only', async () => {
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(viewer, `!musica ${link(2)}`);
+    await e.handleChat(other, `!musica ${link(3)}`);
+    await e.handleChat(viewer, `!musica ${link(4)}`);
+    await e.handleChat(viewer, '!remover');
+    expect(e.publicState().queue.map(t => t.videoId)).toEqual([vid(2), vid(3)]);
+  });
+});
+
+describe('skip and votes', () => {
+  it('viewers vote; reaching the threshold skips', async () => {
+    const e = make();
+    await e.handleChat(owner, `!musica ${link(1)}`);
+    await e.handleChat(owner, `!musica ${link(2)}`);
+    await e.handleChat(viewer, '!pular');
+    await e.handleChat(viewer, '!pular');  // same person twice counts once
+    expect(e.publicState().votes).toEqual({ count: 1, needed: 3 });
+    await e.handleChat(other, '!pular');
+    await e.handleChat(user('x'), '!pular');
+    expect(e.publicState().current?.videoId).toBe(vid(2));
+    expect(e.publicState().votes.count).toBe(0);
+  });
+
+  it('requester and mods skip directly', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(other, `!musica ${link(2)}`);
+    await e.handleChat(viewer, '!pular');
+    expect(e.publicState().current?.videoId).toBe(vid(2));
+    await e.handleChat(mod, '!skip');
+    expect(e.publicState().current).toBeNull();
+  });
+});
+
+describe('player reports', () => {
+  it('ignores events for an old playId (no double advance)', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(other, `!musica ${link(2)}`);
+    await e.handleChat(other, `!musica ${link(3)}`);
+    const id = e.publicState().playId;
+    e.playerEnded(id);
+    e.playerEnded(id);  // duplicated report from a second tab
+    expect(e.publicState().current?.videoId).toBe(vid(2));
+  });
+
+  it('skips tracks longer than the limit once the player knows the duration', async () => {
+    const e = make({}, fakeResolver({ videos: async ids => new Map(ids.map(id => [id, { title: 't' }])) }));
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.playerStarted(e.publicState().playId, 900, 't');
+    expect(e.publicState().current).toBeNull();
+    expect(lastNotice().text).toMatch(/Passa de 10 min/);
+  });
+
+  it('loads lyrics only for lyric videos when enabled', async () => {
+    const e = make({ lyricsEnabled: true }, fakeResolver({ videos: async ids => new Map(ids.map(id => [id, { title: 'Artista - Música (Lyric Video)' }])) }));
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.playerStarted(e.publicState().playId, 200, '');
+    expect(e.publicState().lyrics).toEqual([[1, 'oi']]);
+  });
+
+  it('back returns to the previous track and requeues the current one', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(other, `!musica ${link(2)}`);
+    e.playerEnded(e.publicState().playId);
+    e.back();
+    expect(e.publicState().current?.videoId).toBe(vid(1));
+    expect(e.publicState().queue[0].videoId).toBe(vid(2));
+  });
+});
+
+describe('fallback playlist', () => {
+  it('plays when idle, a chat request interrupts it, blocked fallback videos are dropped', async () => {
+    const e = make({ fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: true } });
+    e.setFallback([vid(50), vid(51)]);
+    expect(e.publicState().current?.source).toBe('fallback');
+    e.playerError(e.publicState().playId);  // vid50 blocked
+    expect(e.publicState().current?.videoId).toBe(vid(51));
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(e.publicState().current?.videoId).toBe(vid(1));
+    e.playerEnded(e.publicState().playId);
+    expect(e.publicState().current?.videoId).toBe(vid(51));  // vid50 never comes back
+  });
+
+  it('waits for the fallback track to end when interrupt is off', async () => {
+    const e = make({ fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: false } });
+    e.setFallback([vid(50)]);
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(e.publicState().current?.source).toBe('fallback');
+    e.playerEnded(e.publicState().playId);
+    expect(e.publicState().current?.videoId).toBe(vid(1));
+  });
+});
+
+describe('ranking, cooldown, info commands', () => {
+  it('counts on start, excludes the owner, resets', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(owner, `!musica ${link(2)}`);
+    await e.handleChat(viewer, `!musica ${link(3)}`);
+    expect(e.publicState().ranking).toEqual([{ name: 'FULANO', count: 1 }]);
+    e.next('finished'); e.next('finished');
+    expect(e.publicState().ranking).toEqual([{ name: 'FULANO', count: 2 }]);
+    e.resetRanking();
+    expect(e.publicState().ranking).toEqual([]);
+  });
+
+  it('cooldown silences repeated info commands, mods bypass', async () => {
+    const e = make();
+    await e.handleChat(viewer, '!fila');
+    await e.handleChat(viewer, '!fila');
+    expect(notices.filter(n => n.cmd === 'queue')).toHaveLength(1);
+    clock += 31_000;
+    await e.handleChat(viewer, '!fila');
+    await e.handleChat(mod, '!fila'); await e.handleChat(mod, '!fila');
+    expect(notices.filter(n => n.cmd === 'queue')).toHaveLength(4);
+  });
+
+  it('renamed and disabled commands', async () => {
+    const e = make();
+    e.settings.commands.request.name = '!pedir';
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(e.publicState().current).toBeNull();
+    await e.handleChat(viewer, `!pedir ${link(1)}`);
+    expect(e.publicState().current).not.toBeNull();
+    e.settings.commands.skip.enabled = false;
+    await e.handleChat(viewer, '!pular');
+    expect(e.publicState().current).not.toBeNull();
+  });
+
+  it('volume and pause need permission', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(viewer, '!volume 10');
+    await e.handleChat(viewer, '!pausar');
+    expect(e.publicState()).toMatchObject({ volume: 50, paused: false });
+    await e.handleChat(mod, '!volume 10');
+    await e.handleChat(mod, '!pausar');
+    expect(e.publicState()).toMatchObject({ volume: 10, paused: true });
+    await e.handleChat(mod, '!volume 200');
+    expect(lastNotice().text).toMatch(/0 a 100/);
+  });
+});
+
+describe('panel actions', () => {
+  it('reorder rejects stale key lists; playNow and moveToTop', async () => {
+    const e = make();
+    for (const n of [1, 2, 3, 4]) await e.handleChat(owner, `!musica ${link(n)}`);
+    const keys = e.publicState().queue.map(t => t.key);
+    expect(e.reorder([keys[2], keys[0]])).toBe(false);
+    expect(e.reorder([keys[2], keys[1], keys[0]])).toBe(true);
+    expect(e.publicState().queue.map(t => t.videoId)).toEqual([vid(4), vid(3), vid(2)]);
+    e.moveToTop(keys[0]);
+    expect(e.publicState().queue[0].videoId).toBe(vid(2));
+    e.playNow(keys[1]);
+    expect(e.publicState().current?.videoId).toBe(vid(3));
+  });
+
+  it('restores from snapshot', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(viewer, `!musica ${link(2)}`);
+    const restored = new MusicEngine({ channelLogin: 'canal', settings: DEFAULT_MUSIC_SETTINGS, resolver: fakeResolver(),
+      effects: { changed() {}, event() {}, notice() {}, seek() {} }, snapshot: e.snapshot() });
+    expect(restored.publicState().current?.videoId).toBe(vid(1));
+    expect(restored.publicState().queue[0].videoId).toBe(vid(2));
+  });
+});

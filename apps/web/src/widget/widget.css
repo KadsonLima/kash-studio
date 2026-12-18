@@ -1,0 +1,33 @@
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/inter/700.css';
+@import '@fontsource/inter/800.css';
+@import '@fontsource/barlow-semi-condensed/500.css';
+@import '@fontsource/barlow-semi-condensed/500-italic.css';
+@import '@fontsource/barlow-semi-condensed/600-italic.css';
+@import '@fontsource/barlow-semi-condensed/700-italic.css';
+@import '@fontsource/barlow-semi-condensed/800-italic.css';
+@import '@fontsource/barlow-semi-condensed/800.css';
+@import '@fontsource/bebas-neue/400.css';
+@import '@fontsource/orbitron/500.css';
+@import '@fontsource/orbitron/700.css';
+@import '@fontsource/press-start-2p/400.css';
+
+/* widget animations (legacy: pulse, corre, enter/leave toasts) */
+@keyframes kw-pulse { 50% { opacity: .35; } }
+@keyframes kw-shimmer { from { left: -50px; } to { left: 100%; } }
+@keyframes kw-fade { from { opacity: 0; } }
+@keyframes kw-slide-up { from { opacity: 0; transform: translateY(14px); } }
+@keyframes kw-slide-left { from { opacity: 0; transform: translateX(24px); } }
+@keyframes kw-zoom { from { opacity: 0; transform: scale(.85); } }
+@keyframes kw-toast { 0% { opacity: 0; transform: translateY(-6px); } 8%, 90% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+
+.kw-enter-fade { animation: kw-fade .4s ease-out both; }
+.kw-enter-slide-up { animation: kw-slide-up .45s ease-out both; }
+.kw-enter-slide-left { animation: kw-slide-left .45s ease-out both; }
+.kw-enter-zoom { animation: kw-zoom .4s ease-out both; }
+.kw-pulse { animation: kw-pulse 1.6s infinite; }
+.kw-shimmer { position: absolute; top: 0; bottom: 0; width: 50px; background: linear-gradient(90deg, transparent, rgba(255,255,255,.55), transparent); animation: kw-shimmer 1.4s linear infinite; }
+.kw-toast { animation: kw-toast 5s ease-out forwards; }
+.kw-clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.kw-canvas { transition: opacity .5s; }

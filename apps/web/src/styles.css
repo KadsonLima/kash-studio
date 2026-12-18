@@ -1,0 +1,43 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/wdth.css';
+@import './widget/widget.css';
+
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --color-bg: #0D0D12;
+  --color-rail: #13131A;
+  --color-card: #191920;
+  --color-line: #292934;
+  --color-accent: #9146FF;
+  --color-accent-soft: #9146FF26;
+  --color-ink: #F5F5F5;
+  --color-mute: #A1A1AA;
+  --color-live: #FF4655;
+  --color-ok: #3DDC97;
+}
+
+@layer base {
+  html { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  body { margin: 0; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  ::selection { background: var(--color-accent); color: #fff; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+}
+
+/* the broadcast-style headline: expanded width, heavy, tight */
+.display { font-variation-settings: 'wdth' 125; font-weight: 800; letter-spacing: -0.02em; line-height: 1.02; }
+.wide { font-variation-settings: 'wdth' 112; }
+
+.checker {
+  background-color: #1b1b22;
+  background-image: linear-gradient(45deg, #24242c 25%, transparent 25%), linear-gradient(-45deg, #24242c 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #24242c 75%), linear-gradient(-45deg, transparent 75%, #24242c 75%);
+  background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
+
+@keyframes onair { 50% { opacity: .35; } }
+.onair-dot { animation: onair 1.6s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+}

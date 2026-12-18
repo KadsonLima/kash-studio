@@ -1,0 +1,186 @@
+import type { PrismaClient, Prisma } from '@prisma/client';
+import type WebSocket from 'ws';
+import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type WidgetDesign } from '@kash/contracts';
+import { MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
+import { decrypt, encrypt } from './crypto.ts';
+import { EventSubChat, type TwitchApi } from './twitch.ts';
+import type { Env } from './env.ts';
+
+export interface Client { ws: WebSocket; kind: 'overlay' | 'dashboard'; role?: 'player' | 'mirror' }
+
+export interface Deps { db: PrismaClient; env: Env; resolver: Resolver; twitch: TwitchApi; log: (m: string, x?: unknown) => void }
+
+/** Loads the stored settings, upgrading older rows with any keys added since (defaults fill the gaps). */
+export function readSettings(raw: unknown): MusicSettings {
+  const r = (raw ?? {}) as Partial<MusicSettings>;
+  const d = DEFAULT_MUSIC_SETTINGS;
+  const merged = { ...d, ...r, rules: { ...d.rules, ...r.rules }, permissions: { ...d.permissions, ...r.permissions },
+    commands: { ...d.commands, ...r.commands }, fallback: { ...d.fallback, ...r.fallback } };
+  const ok = MusicSettingsSchema.safeParse(merged);
+  return ok.success ? ok.data : structuredClone(d);
+}
+
+export class ChannelRuntime {
+  engine!: MusicEngine;
+  clients = new Set<Client>();
+  chat: EventSubChat | null = null;
+  chatReplies = false;
+  private saveTimer: NodeJS.Timeout | null = null;
+  private lastProgress = { playId: -1, position: 0 };
+
+  constructor(readonly userId: string, readonly login: string, private twitchId: string, private d: Deps) {}
+
+  async load() {
+    const ch = await this.d.db.channel.upsert({ where: { userId: this.userId }, create: { userId: this.userId, settings: DEFAULT_MUSIC_SETTINGS as unknown as Prisma.InputJsonValue }, update: {} });
+    this.engine = new MusicEngine({
+      channelLogin: this.login, settings: readSettings(ch.settings), resolver: this.d.resolver,
+      snapshot: (ch.state as unknown as Snapshot | null) ?? null,
+      effects: {
+        changed: () => { this.scheduleSave(); this.broadcast({ type: 'state', state: this.state() }); },
+        event: (type, data) => this.logEvent(type, data),
+        notice: (n, cmd) => this.notice(n, cmd),
+        seek: (playId, position) => this.broadcast({ type: 'seek', playId, position }, 'overlay'),
+      },
+    });
+    await this.loadFallback();
+    const tw = await this.d.db.twitchAccount.findUnique({ where: { userId: this.userId } });
+    this.chatReplies = !!tw?.chatReplies;
+    if (tw?.chatEnabled) this.startChat();
+    return this;
+  }
+
+  state(): PublicState { return this.engine.publicState(); }
+
+  async loadFallback() {
+    const f = this.engine.settings.fallback;
+    if (!f.enabled || !f.playlistId) return this.engine.setFallback([]);
+    const pl = await this.d.db.playlist.findFirst({ where: { id: f.playlistId, userId: this.userId } });
+    const ids = ((pl?.items ?? []) as { videoId: string }[]).map(i => i.videoId);
+    if (f.shuffle) for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    this.engine.setFallback(ids);
+  }
+
+  async saveSettings(s: MusicSettings) {
+    await this.d.db.channel.update({ where: { userId: this.userId }, data: { settings: s as unknown as Prisma.InputJsonValue } });
+    this.engine.updateSettings(structuredClone(s));
+    await this.loadFallback();
+    this.logEvent('settings.updated', {});
+  }
+
+  private scheduleSave() {
+    if (this.saveTimer) return;
+    this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush(); }, 300);
+  }
+  async flush() {
+    if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
+    const settings = this.engine.settings;
+    await this.d.db.channel.update({ where: { userId: this.userId }, data: {
+      state: this.engine.snapshot() as unknown as Prisma.InputJsonValue,
+      settings: settings as unknown as Prisma.InputJsonValue,  // requestsOpen is toggled through the engine
+    } }).catch(e => this.d.log('save state failed', String(e)));
+  }
+
+  private logEvent(type: string, data: Record<string, unknown>) {
+    if (['music.finished', 'music.skipped', 'music.failed'].includes(type) && this.lastProgress.playId === this.engine.publicState().playId)
+      data.playedSec = Math.round(this.lastProgress.position);
+    const { login, name, videoId, title, ...rest } = data as Record<string, any>;
+    this.d.db.musicEvent.create({ data: { userId: this.userId, type, login: login ?? null, name: name ?? null, videoId: videoId ?? null,
+      title: title ? String(title).slice(0, 300) : null, data: rest as Prisma.InputJsonValue } })
+      .catch(e => this.d.log('event log failed', String(e)));
+  }
+
+  private notice(n: Notice, cmd?: CommandId) {
+    const c = cmd ? this.engine.settings.commands[cmd] : null;
+    if (!c || c.overlayNotify) this.broadcast({ type: 'notice', notice: n });
+    if (c?.chatReply && this.chatReplies && this.chat) void this.say(n.text);
+  }
+
+  // ───────── sockets ─────────
+  broadcast(m: ServerMessage, only?: Client['kind']) {
+    const s = JSON.stringify(m);
+    for (const c of this.clients) if ((!only || c.kind === only) && c.ws.readyState === 1) c.ws.send(s);
+  }
+
+  /** first overlay is the player; others mirror (no second audio stream, no double reports) */
+  attach(c: Client, design: WidgetDesign | null) {
+    if (c.kind === 'overlay') c.role = [...this.clients].some(x => x.role === 'player') ? 'mirror' : 'player';
+    this.clients.add(c);
+    if (c.role === 'player') { this.engine.setPlayerConnected(true); this.logEvent('widget.connected', {}); }
+    c.ws.send(JSON.stringify({ type: 'hello', role: c.role ?? 'dashboard', state: this.state(), design, assetBase: '/media/' } satisfies ServerMessage));
+  }
+  detach(c: Client) {
+    this.clients.delete(c);
+    if (c.role !== 'player') return;
+    const next = [...this.clients].find(x => x.kind === 'overlay');
+    if (next) { next.role = 'player'; next.ws.send(JSON.stringify({ type: 'role', role: 'player' } satisfies ServerMessage)); }
+    else { this.engine.setPlayerConnected(false); this.logEvent('widget.disconnected', {}); }
+  }
+  progress(playId: number, position: number, duration: number) {
+    if (playId !== this.engine.publicState().playId) return;
+    this.lastProgress = { playId, position };
+    const m = JSON.stringify({ type: 'progress', playId, position, duration } satisfies ServerMessage);
+    for (const c of this.clients) if (c.role !== 'player' && c.ws.readyState === 1) c.ws.send(m);
+  }
+  closeOverlays() {
+    for (const c of this.clients) if (c.kind === 'overlay') { c.ws.send(JSON.stringify({ type: 'revoked' } satisfies ServerMessage)); c.ws.close(4001, 'revoked'); }
+  }
+
+  // ───────── twitch chat ─────────
+  async token(force = false): Promise<string> {
+    const tw = await this.d.db.twitchAccount.findUniqueOrThrow({ where: { userId: this.userId } });
+    const key = this.d.env.ENCRYPTION_KEY;
+    if (!force && tw.expiresAt.getTime() > Date.now() + 60_000) return decrypt(tw.accessTokenEnc, key);
+    const t = await this.d.twitch.refresh(decrypt(tw.refreshTokenEnc, key));
+    await this.d.db.twitchAccount.update({ where: { userId: this.userId }, data: {
+      accessTokenEnc: encrypt(t.accessToken, key), refreshTokenEnc: encrypt(t.refreshToken, key), expiresAt: t.expiresAt, scopes: t.scopes } });
+    return t.accessToken;
+  }
+
+  startChat() {
+    if (this.chat || !this.d.twitch.configured) return;
+    this.chat = new EventSubChat({
+      api: this.d.twitch, broadcasterId: this.twitchId,
+      getToken: f => this.token(f),
+      onMessage: m => void this.engine.handleChat({ login: m.login, name: m.name, roles: m.roles }, m.text).catch(e => this.d.log('chat command failed', String(e))),
+      onStatus: status => void this.d.db.twitchAccount.update({ where: { userId: this.userId }, data: { status } }).catch(() => {}),
+      log: this.d.log,
+    });
+    this.chat.start();
+  }
+  stopChat() { this.chat?.stop(); this.chat = null; }
+
+  private async say(text: string) {
+    try {
+      const r = await this.d.twitch.sendChat(await this.token(), this.twitchId, text);
+      if (!r.ok) this.d.log('send chat failed', r.status);
+    } catch (e) { this.d.log('send chat failed', String(e)); }
+  }
+
+  async shutdown() { this.stopChat(); await this.flush(); }
+}
+
+/** One runtime per channel, created on demand and kept while the process lives. */
+export class Runtimes {
+  private map = new Map<string, Promise<ChannelRuntime>>();
+  constructor(private d: Deps) {}
+
+  get(userId: string): Promise<ChannelRuntime> {
+    let p = this.map.get(userId);
+    if (!p) {
+      p = this.d.db.user.findUniqueOrThrow({ where: { id: userId } })
+        .then(u => new ChannelRuntime(u.id, u.login, u.twitchId, this.d).load());
+      p.catch(() => this.map.delete(userId));
+      this.map.set(userId, p);
+    }
+    return p;
+  }
+  forget(userId: string) { this.map.delete(userId); }
+  async loaded() { return Promise.all([...this.map.values()]); }
+
+  /** resume chat listeners after a restart */
+  async boot() {
+    const accounts = await this.d.db.twitchAccount.findMany({ where: { chatEnabled: true, user: { blocked: false } }, select: { userId: true } });
+    await Promise.all(accounts.map(a => this.get(a.userId).catch(e => this.d.log('boot channel failed', String(e)))));
+  }
+  async shutdown() { for (const r of await this.loaded()) await r.shutdown(); }
+}

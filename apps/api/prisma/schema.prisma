@@ -1,0 +1,154 @@
+// Data model: docs/DATABASE.md. Every row that belongs to a streamer carries userId; every query filters by it.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(uuid())
+  twitchId    String   @unique
+  login       String   @unique
+  displayName String
+  avatarUrl   String?
+  role        String   @default("user") // user | admin
+  plan        String   @default("free") // see src/plans.ts
+  blocked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  lastLoginAt DateTime @default(now())
+
+  twitch    TwitchAccount?
+  channel   Channel?
+  sessions  Session[]
+  widgets   Widget[]
+  designs   SavedDesign[]
+  assets    Asset[]
+  playlists Playlist[]
+  events    MusicEvent[]
+}
+
+// OAuth tokens, AES-256-GCM encrypted with ENCRYPTION_KEY (never sent to any client)
+model TwitchAccount {
+  userId          String   @id
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessTokenEnc  String
+  refreshTokenEnc String
+  scopes          String[]
+  expiresAt       DateTime
+  chatEnabled     Boolean  @default(false) // listen to chat commands
+  chatReplies     Boolean  @default(false) // answer in chat
+  status          String   @default("disconnected") // connected | disconnected | error:<reason>
+  updatedAt       DateTime @updatedAt
+}
+
+model Session {
+  id        String   @id // sha256 of the cookie value; the raw token is never stored
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  userAgent String?
+
+  @@index([userId])
+}
+
+// the music module of one channel: rules/permissions/commands + the engine snapshot (queue, current, ranking)
+model Channel {
+  userId    String   @id
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  settings  Json
+  state     Json?
+  updatedAt DateTime @updatedAt
+}
+
+model Widget {
+  id             String    @id @default(uuid())
+  userId         String
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type           String    @default("music") // future widgets reuse this table
+  draft          Json
+  published      Json
+  publishedAt    DateTime?
+  tokenHash      String    @unique // sha256 of the OBS URL token, used for lookup
+  tokenEnc       String // encrypted copy so the dashboard can show the URL again
+  tokenCreatedAt DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([userId, type])
+}
+
+model SavedDesign {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Asset {
+  id         String   @id @default(uuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  category   String   @default("geral")
+  mime       String
+  size       Int
+  width      Int
+  height     Int
+  storageKey String
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Playlist {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  items     Json // [{ videoId, title }]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// append-only domain events: history, statistics and the future widgets' feed
+model MusicEvent {
+  id      BigInt   @id @default(autoincrement())
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type    String
+  login   String?
+  name    String?
+  videoId String?
+  title   String?
+  data    Json?
+  at      DateTime @default(now())
+
+  @@index([userId, at])
+  @@index([userId, type, at])
+}
+
+model AuditLog {
+  id      BigInt   @id @default(autoincrement())
+  actorId String?
+  action  String
+  target  String?
+  data    Json?
+  at      DateTime @default(now())
+
+  @@index([at])
+}
+
+model SystemSetting {
+  key   String @id
+  value Json
+}

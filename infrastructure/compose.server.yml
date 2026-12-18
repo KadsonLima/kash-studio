@@ -1,0 +1,10 @@
+# Overlay for the /home server: the web container joins the network of nginx_proxy (/home/docker-compose.yml),
+# which terminates TLS for musica.jamaicarp.com. Use:
+#   docker compose --env-file .env.production -p kash-studio -f docker-compose.yml -f infrastructure/compose.server.yml up -d --build
+services:
+  web:
+    networks:
+      default: {}
+      proxy: { aliases: [kash-web] }
+networks:
+  proxy: { external: true, name: home_kash-network }

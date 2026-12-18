@@ -1,0 +1,60 @@
+import { lazy, Suspense, StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import './styles.css';
+import { SessionProvider } from './lib/session.tsx';
+import { Spinner, ToastProvider } from './shell/ui.tsx';
+
+const p = <T,>(f: () => Promise<{ default: T }>) => lazy(f as never);
+const OverlayPage = p(() => import('./overlay/OverlayPage.tsx'));
+const AppShell = p(() => import('./shell/AppShell.tsx'));
+const Landing = p(() => import('./pages/Landing.tsx'));
+const Login = p(() => import('./pages/Login.tsx'));
+const Legal = p(() => import('./pages/Legal.tsx'));
+const Dashboard = p(() => import('./pages/Dashboard.tsx'));
+const Queue = p(() => import('./pages/Queue.tsx'));
+const Editor = p(() => import('./editor/Editor.tsx'));
+const Themes = p(() => import('./pages/Themes.tsx'));
+const Playlists = p(() => import('./pages/Playlists.tsx'));
+const Commands = p(() => import('./pages/Commands.tsx'));
+const Permissions = p(() => import('./pages/Permissions.tsx'));
+const Assets = p(() => import('./pages/Assets.tsx'));
+const Statistics = p(() => import('./pages/Statistics.tsx'));
+const Integrations = p(() => import('./pages/Integrations.tsx'));
+const Setup = p(() => import('./pages/Setup.tsx'));
+const Settings = p(() => import('./pages/Settings.tsx'));
+const Admin = p(() => import('./pages/Admin.tsx'));
+const NotFound = p(() => import('./pages/NotFound.tsx'));
+
+function App() {
+  return <Suspense fallback={<Spinner />}>
+    <Routes>
+      {/* OBS browser source: no session, no shell, only the renderer */}
+      <Route path="/overlay/music/:token" element={<OverlayPage />} />
+      <Route path="*" element={<SessionProvider><ToastProvider><Suspense fallback={<Spinner />}><Routes>
+        <Route path="/" element={<Landing />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/privacidade" element={<Legal kind="privacy" />} />
+        <Route path="/termos" element={<Legal kind="terms" />} />
+        <Route element={<AppShell />}>
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/music/queue" element={<Queue />} />
+          <Route path="/music/editor" element={<Editor />} />
+          <Route path="/music/themes" element={<Themes />} />
+          <Route path="/music/playlists" element={<Playlists />} />
+          <Route path="/music/commands" element={<Commands />} />
+          <Route path="/music/permissions" element={<Permissions />} />
+          <Route path="/music/statistics" element={<Statistics />} />
+          <Route path="/music/setup" element={<Setup />} />
+          <Route path="/assets" element={<Assets />} />
+          <Route path="/integrations" element={<Integrations />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/admin" element={<Admin />} />
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Routes></Suspense></ToastProvider></SessionProvider>} />
+    </Routes>
+  </Suspense>;
+}
+
+createRoot(document.getElementById('root')!).render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);

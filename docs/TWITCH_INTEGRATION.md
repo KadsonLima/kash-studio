@@ -1,0 +1,37 @@
+# Integração com a Twitch
+
+> **Estado:** código completo e testado contra um servidor EventSub **falso** (`apps/api/test/twitch.test.ts`). **Ainda não foi testado com a Twitch real**, porque este ambiente não tem um app da Twitch. Até isso acontecer, trate login e chat como não validados.
+
+## Configurar
+1. Em https://dev.twitch.tv/console/apps, crie um app (categoria: Broadcasting Suite ou Chat Bot).
+2. **OAuth Redirect URL:** `${APP_URL}/api/auth/twitch/callback` (ex.: `https://kash.exemplo.com/api/auth/twitch/callback`). Precisa bater exatamente com o `APP_URL`.
+3. Copie o Client ID e gere um Client Secret → `TWITCH_CLIENT_ID` e `TWITCH_CLIENT_SECRET` no `.env`.
+4. Reinicie a API. `/api/auth/config` passa a mostrar `"twitch": true`.
+
+## Escopos
+Só `user:read:chat` (ler o chat via EventSub) e `user:write:chat` (responder). O app não pede e-mail, inscrições, moderação nem nada além disso.
+
+## Como funciona
+- **Login:** Authorization Code. O `state` aleatório fica num cookie httpOnly de 10 min e é comparado na volta. Os tokens são cifrados (AES-256-GCM) antes de ir ao banco.
+- **Leitura do chat:** quando o streamer liga "Ler comandos do chat" em Integrações, a API abre um EventSub WebSocket (`wss://eventsub.wss.twitch.tv/ws`) e, no `session_welcome`, assina `channel.chat.message` (versão 1) com `broadcaster_user_id` e `user_id` = o próprio streamer.
+  - `session_keepalive`: se nada chegar dentro do `keepalive_timeout_seconds` (+ folga), a conexão é dada como morta e reaberta.
+  - `session_reconnect`: abre o `reconnect_url`, troca de socket sem reassinar.
+  - Queda: reconexão com backoff exponencial (até 60 s).
+  - `message_id` repetido é ignorado (a Twitch pode reentregar).
+  - Cargos vêm das `badges` do evento (`broadcaster`, `moderator`, `vip`, `subscriber`/`founder`).
+- **Respostas:** `POST /helix/chat/messages` como o próprio streamer, só se "Responder no chat" estiver ligado. Até 500 caracteres.
+- **Tokens:** validados a cada hora (`/oauth2/validate`, exigido pela Twitch) e renovados com o refresh token quando expiram ou dão 401. Se a renovação falhar, o status vira `error:…` e o painel pede para reconectar.
+- **Desconectar:** revoga o token na Twitch e apaga os dados.
+- **Reinício da API:** reabre o chat de todo canal com `chatEnabled`.
+
+## Testar sem credenciais
+- `DEV_LOGIN=1` cria contas locais sem Twitch.
+- O **Simulador** na página Fila roda qualquer linha de chat com os cargos escolhidos, pelo mesmo caminho do EventSub (`engine.handleChat`).
+
+## Checklist para validar com a Twitch real
+- [ ] Login e volta ao painel; reentrar não duplica a conta.
+- [ ] Ligar chat → status "conectado"; `!musica <link>` entra na fila com o cargo certo (testar mod, VIP, sub, espectador).
+- [ ] Respostas aparecem no chat só com a opção ligada.
+- [ ] Derrubar a rede por 1 min → reconecta sozinho.
+- [ ] Revogar o app em twitch.tv/settings/connections → status de erro no painel.
+- [ ] Desconectar pelo painel → token revogado.

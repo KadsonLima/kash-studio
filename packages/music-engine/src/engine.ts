@@ -1,0 +1,452 @@
+import type { CommandId, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, TrackSource } from '@kash/contracts';
+import { COMMAND_IDS } from '@kash/contracts';
+import { isSpotifyCollection, looksLikeLink, spotifyTrackId, youtubePlaylistId, youtubeVideoId } from './links.ts';
+import { wantsLyrics } from './lyrics.ts';
+
+export interface VideoInfo { title: string; durationSec?: number }
+export class SearchUnavailable extends Error {}
+
+// everything that touches the network lives behind this, so the engine stays pure and testable
+export interface Resolver {
+  /** null = no result; throws SearchUnavailable when name search is not configured */
+  search(query: string): Promise<{ videoId: string } | null>;
+  /** per id: info, null = cannot be embedded/removed/private; ids missing from the map are unknown (allowed) */
+  videos(ids: string[]): Promise<Map<string, VideoInfo | null>>;
+  spotifyTitle(trackId: string): Promise<string | null>;
+  /** throws SearchUnavailable when playlists are not configured */
+  playlist(listId: string, max: number): Promise<string[]>;
+  lyrics(title: string, durationSec: number): Promise<[number, string][] | null>;
+}
+
+export interface Actor { login: string; name: string; roles: Set<Role> }
+
+export interface Track extends PublicTrack { priority?: boolean }
+
+export interface Snapshot {
+  queue: Track[];
+  current: Track | null;
+  paused: boolean;
+  volume: number;
+  playId: number;
+  history: Track[];
+  fallbackIndex: number;
+  ranking: Record<string, { name: string; count: number }>;
+}
+
+export interface Effects {
+  changed(): void;                                      // persist snapshot + broadcast state
+  event(type: EventType, data: Record<string, unknown>): void;
+  notice(n: Notice, command?: CommandId): void;         // overlay toast and (if enabled) chat reply
+  seek(playId: number, position: number): void;
+}
+
+export interface EngineOptions {
+  channelLogin: string;
+  settings: MusicSettings;
+  resolver: Resolver;
+  effects: Effects;
+  snapshot?: Snapshot | null;
+  now?: () => number;
+}
+
+const HISTORY = 20;
+let keySeq = 0;
+const newKey = () => `${Date.now().toString(36)}${(++keySeq).toString(36)}`;
+export const emptySnapshot = (): Snapshot =>
+  ({ queue: [], current: null, paused: false, volume: 50, playId: 0, history: [], fallbackIndex: 0, ranking: {} });
+
+export class MusicEngine {
+  settings: MusicSettings;
+  private s: Snapshot;
+  private votes = new Set<string>();
+  private lyrics: [number, string][] | null = null;
+  private cooldowns = new Map<string, number>();
+  private fallback: string[] = [];
+  private noticeSeq = 0;
+  playerConnected = false;
+  private readonly channel: string;
+  private readonly r: Resolver;
+  private readonly fx: Effects;
+  private readonly now: () => number;
+
+  constructor(o: EngineOptions) {
+    this.channel = o.channelLogin.toLowerCase();
+    this.settings = o.settings;
+    this.r = o.resolver;
+    this.fx = o.effects;
+    this.now = o.now ?? Date.now;
+    this.s = o.snapshot ? structuredClone(o.snapshot) : emptySnapshot();
+  }
+
+  snapshot(): Snapshot { return structuredClone(this.s); }
+
+  publicState(): PublicState {
+    const c = this.settings.commands;
+    return {
+      current: this.s.current, playId: this.s.playId, paused: this.s.paused, volume: this.s.volume,
+      queue: this.s.queue, requestsOpen: this.settings.rules.requestsOpen,
+      votes: { count: this.votes.size, needed: this.settings.rules.votesToSkip },
+      ranking: Object.values(this.s.ranking).sort((a, b) => b.count - a.count).slice(0, 10),
+      lyrics: this.lyrics,
+      commandNames: { request: c.request.name, skip: c.skip.name, remove: c.remove.name, votesNeeded: this.settings.rules.votesToSkip },
+      playerConnected: this.playerConnected,
+      pauseWhenHidden: this.settings.pauseWhenHidden,
+    };
+  }
+
+  // ───────────── permissions ─────────────
+  can(a: Actor, p: Permission): boolean {
+    if (a.login === this.channel || a.roles.has('broadcaster')) return true;
+    const allowed = this.settings.permissions[p];
+    return allowed.includes('everyone') || allowed.some(r => a.roles.has(r));
+  }
+
+  // the owner passes every permission check, which must not make all of their requests jump the queue
+  private hasPriority(a: Actor) { return a.login !== this.channel && !a.roles.has('broadcaster') && this.can(a, 'priority'); }
+
+  private say(kind: Notice['kind'], text: string, command?: CommandId) {
+    this.fx.notice({ id: ++this.noticeSeq, kind, text }, command);
+  }
+
+  // ───────────── chat ─────────────
+  async handleChat(a: Actor, message: string): Promise<void> {
+    const [word = '', ...rest] = message.trim().split(/\s+/);
+    const id = this.commandFor(word.toLowerCase());
+    if (!id) return;
+    let cmd: CommandId = id;
+    if (cmd === 'remove' && /^playlist$/i.test(rest[0] ?? '')) cmd = 'removePlaylist';
+    if (this.settings.rules.blockedUsers.some(u => u.toLowerCase() === a.login)) return;
+
+    const cd = this.settings.commands[cmd].cooldownSec;
+    if (cd && !this.can(a, 'bypassCooldown')) {
+      const k = `${cmd}:${a.login}`, last = this.cooldowns.get(k) ?? 0;
+      if (this.now() - last < cd * 1000) return;  // silent, like most bots: no spam answering spam
+      this.cooldowns.set(k, this.now());
+    }
+    const arg = rest.join(' ');
+    switch (cmd) {
+      case 'request': return this.request(a, arg, 'chat');
+      case 'skip': return this.skipBy(a);
+      case 'remove': return this.removeOwn(a);
+      case 'removePlaylist': return this.removePlaylist(a);
+      case 'pause': if (this.can(a, 'pause') && this.s.current) this.setPaused(!this.s.paused); return;
+      case 'resume': if (this.can(a, 'pause') && this.s.current) this.setPaused(false); return;
+      case 'volume': {
+        if (!this.can(a, 'volume')) return;
+        const v = Number(rest[0]);
+        if (!rest[0] || !Number.isInteger(v) || v < 0 || v > 100) return this.say('error', `🔊 Volume está em ${this.s.volume} · use ${this.settings.commands.volume.name} 0 a 100`, 'volume');
+        this.setVolume(v);
+        return this.say('success', `🔊 Volume ${v}`, 'volume');
+      }
+      case 'clear': if (this.can(a, 'clear')) this.clear(); return;
+      case 'queue': {
+        const q = this.s.queue;
+        return this.say('success', q.length ? `📜 Fila (${q.length}): ` + q.slice(0, 3).map((t, i) => `${i + 1}. ${t.title || t.videoId}${t.requester ? ` (@${t.requester.name})` : ''}`).join(' · ') : '📜 A fila está vazia', 'queue');
+      }
+      case 'nowPlaying': {
+        const c = this.s.current;
+        return this.say('success', c ? `🎵 Tocando: ${c.title || c.videoId}${c.requester ? ` — pedido por @${c.requester.name}` : ''} · youtu.be/${c.videoId}` : '🎵 Nada tocando agora', 'nowPlaying');
+      }
+      case 'top': {
+        const top = this.publicState().ranking.slice(0, 3);
+        return this.say('success', top.length ? '🏆 ' + top.map((t, i) => `${['👑', '🥈', '🥉'][i]} ${t.name} (${t.count})`).join(' ') : '🏆 Ninguém no ranking ainda', 'top');
+      }
+      case 'help': {
+        const on = COMMAND_IDS.filter(c => this.settings.commands[c].enabled && c !== 'help').map(c => this.settings.commands[c].name);
+        return this.say('success', `🎶 Comandos: ${on.join(' ')}`, 'help');
+      }
+    }
+  }
+
+  private commandFor(word: string): CommandId | null {
+    for (const id of COMMAND_IDS) {
+      const c = this.settings.commands[id];
+      if (c.enabled && (c.name === word || c.aliases.includes(word))) return id;
+    }
+    return null;
+  }
+
+  // ───────────── requests ─────────────
+  async request(a: Actor, text: string, source: TrackSource): Promise<void> {
+    const rules = this.settings.rules, bypass = this.can(a, 'bypassLimits');
+    const fail = (t: string) => this.say('error', `@${a.name}, ${t}`, 'request');
+    if (!this.can(a, 'request')) return;
+    if (!rules.requestsOpen && !bypass) return fail('os pedidos estão fechados agora');
+    text = text.trim();
+    if (!text) return fail(`manda o nome ou o link: ${this.settings.commands.request.name} nome da música`);
+    if (isSpotifyCollection(text)) return fail('do Spotify só dá pra pedir música avulsa, não playlist/álbum');
+
+    let videoId: string | null;
+    try {
+      const sp = spotifyTrackId(text);
+      if (sp) {
+        const title = await this.r.spotifyTitle(sp);
+        videoId = title ? (await this.r.search(title))?.videoId ?? null : null;
+        if (!videoId) return fail('não consegui achar essa música. Tente um link direto do YouTube');
+      } else if (!looksLikeLink(text)) {
+        if (this.hitsKeyword(text)) return fail('essa música está bloqueada aqui');
+        videoId = (await this.r.search(text))?.videoId ?? null;
+        if (!videoId) return fail('não consegui achar essa música. Tente um link direto do YouTube');
+      } else {
+        videoId = youtubeVideoId(text);
+        const list = youtubePlaylistId(text);
+        if (!videoId && list) return this.requestPlaylist(a, list, source);
+        if (!videoId) return fail(`manda o nome ou o link: ${this.settings.commands.request.name} nome da música`);
+      }
+    } catch (e) {
+      if (e instanceof SearchUnavailable) return fail('a busca por nome está desligada aqui, manda o link do YouTube');
+      throw e;
+    }
+
+    const info = (await this.r.videos([videoId])).get(videoId);
+    if (info === null) return fail('esse vídeo não pode ser tocado aqui');
+    const title = info?.title ?? '';
+    if (rules.blockedVideos.includes(videoId) || this.hitsKeyword(title)) return fail('essa música está bloqueada aqui');
+    if (info?.durationSec !== undefined) {
+      if (info.durationSec > rules.maxDurationSec) return fail(`essa passa de ${Math.round(rules.maxDurationSec / 60)} min`);
+      if (info.durationSec < rules.minDurationSec) return fail(`essa é curta demais (mínimo ${rules.minDurationSec}s)`);
+    }
+    // re-checked after the awaits: other requests may have landed meanwhile
+    if (this.taken().has(videoId)) return fail('essa já está na fila');
+    if (!bypass && this.countOf(a.login) >= rules.maxPerUser) return fail(`você já tem ${rules.maxPerUser} na fila, espera tocar`);
+    if (!bypass && this.s.queue.length >= rules.maxQueue) return fail('a fila está cheia');
+
+    const t: Track = { key: newKey(), videoId, title, requester: { login: a.login, name: a.name }, source, durationSec: info?.durationSec };
+    this.enqueue([t], this.hasPriority(a));
+    this.say('success', `🎵 @${a.name} pediu: ${title || 'nova música'}`, 'request');
+    this.fx.event('music.requested', { login: a.login, name: a.name, videoId, title, source });
+    this.afterEnqueue();
+  }
+
+  private async requestPlaylist(a: Actor, list: string, source: TrackSource) {
+    const rules = this.settings.rules, bypass = this.can(a, 'bypassLimits');
+    const fail = (t: string) => this.say('error', `@${a.name}, ${t}`, 'request');
+    if (!this.can(a, 'requestPlaylist')) return fail('você não pode pedir playlists aqui');
+    const slots = () => Math.min(rules.maxPlaylistItems, bypass ? rules.maxPlaylistItems : rules.maxPerUser - this.countOf(a.login),
+                                 bypass ? Infinity : rules.maxQueue - this.s.queue.length);
+    if (slots() <= 0) return fail('você já atingiu o limite de pedidos na fila');
+    let ids: string[];
+    try { ids = await this.r.playlist(list, rules.maxPlaylistItems * 2); }
+    catch (e) { if (e instanceof SearchUnavailable) return fail('playlists estão desligadas aqui'); throw e; }
+    if (!ids.length) return fail('não consegui ler essa playlist (é pública?)');
+    const blocked = this.taken();
+    const candidates = [...new Set(ids)].filter(id => !blocked.has(id) && !rules.blockedVideos.includes(id)).slice(0, slots());
+    if (!candidates.length) return fail('as músicas dessa playlist já estão na fila');
+    const infos = await this.r.videos(candidates);
+    const groupId = newKey(), taken = this.taken(), fresh: Track[] = [];
+    const room = slots();
+    for (const id of candidates) {
+      const info = infos.get(id);
+      if (fresh.length >= room || info === null || taken.has(id)) continue;
+      if (info?.durationSec !== undefined && (info.durationSec > rules.maxDurationSec || info.durationSec < rules.minDurationSec)) continue;
+      if (info && this.hitsKeyword(info.title)) continue;
+      fresh.push({ key: newKey(), videoId: id, title: info?.title ?? '', requester: { login: a.login, name: a.name }, source: 'playlist', groupId });
+      if (!rules.allowDuplicates) taken.add(id);
+    }
+    if (!fresh.length) return fail('nenhuma música dessa playlist pode tocar aqui');
+    this.enqueue(fresh, this.hasPriority(a));
+    this.say('success', `🎶 @${a.name} colocou ${fresh.length} músicas da playlist`, 'request');
+    this.fx.event('music.requested', { login: a.login, name: a.name, playlist: list, count: fresh.length, source });
+    this.afterEnqueue();
+  }
+
+  private hitsKeyword(text: string) {
+    const t = text.toLowerCase();
+    return this.settings.rules.blockedKeywords.some(k => t.includes(k.toLowerCase()));
+  }
+  private taken() {
+    return new Set(this.settings.rules.allowDuplicates ? [] : [this.s.current, ...this.s.queue].filter(t => t && t.source !== 'fallback').map(t => t!.videoId));
+  }
+  private countOf(login: string) { return this.s.queue.filter(t => t.requester?.login === login).length; }
+
+  private enqueue(tracks: Track[], priority: boolean) {
+    if (!priority) { this.s.queue.push(...tracks); return; }
+    tracks.forEach(t => (t.priority = true));
+    const at = this.s.queue.findLastIndex(t => t.priority) + 1;  // after earlier priority requests, before everyone else
+    this.s.queue.splice(at, 0, ...tracks);
+  }
+
+  private afterEnqueue() {
+    const cur = this.s.current;
+    if (!cur || (cur.source === 'fallback' && this.settings.fallback.interruptForRequests)) this.next('finished');
+    else this.changed();
+  }
+
+  // ───────────── playback ─────────────
+  setFallback(ids: string[]) {
+    this.fallback = ids;
+    if (this.s.fallbackIndex >= ids.length) this.s.fallbackIndex = 0;
+    if (!this.s.current && ids.length && this.settings.fallback.enabled) this.next('finished');
+  }
+
+  private nextFallback(): Track | null {
+    if (!this.settings.fallback.enabled || !this.fallback.length) return null;
+    const videoId = this.fallback[this.s.fallbackIndex++ % this.fallback.length];
+    this.s.fallbackIndex %= this.fallback.length;
+    return { key: newKey(), videoId, title: '', requester: null, source: 'fallback' };
+  }
+
+  /** move to the next track. reason only tags the event of the track that is leaving */
+  next(reason: 'finished' | 'skipped' | 'failed') {
+    const old = this.s.current;
+    if (old) {
+      this.fx.event(reason === 'finished' ? 'music.finished' : reason === 'skipped' ? 'music.skipped' : 'music.failed',
+        { videoId: old.videoId, title: old.title, login: old.requester?.login, source: old.source });
+      if (old.source !== 'fallback') { this.s.history.push(old); if (this.s.history.length > HISTORY) this.s.history.shift(); }
+    }
+    this.start(this.s.queue.shift() ?? this.nextFallback());
+  }
+
+  private start(t: Track | null) {
+    this.s.current = t;
+    this.s.paused = false;
+    this.s.playId++;
+    this.votes.clear();
+    this.lyrics = null;
+    if (t && t.source !== 'fallback') {
+      // counts when the track starts, not on request, so request-and-remove does not climb the ranking (legacy rule)
+      if (t.requester && t.requester.login !== this.channel && t.source !== 'panel') {
+        const r = (this.s.ranking[t.requester.login] ??= { name: t.requester.name, count: 0 });
+        r.name = t.requester.name; r.count++;
+      }
+    }
+    if (t) this.fx.event('music.started', { videoId: t.videoId, title: t.title, login: t.requester?.login, name: t.requester?.name, source: t.source });
+    this.changed();
+  }
+
+  back() {
+    if (!this.s.history.length) { if (this.s.current) this.fx.seek(this.s.playId, 0); return; }
+    const cur = this.s.current;
+    if (cur && cur.source !== 'fallback') this.s.queue.unshift(cur);
+    this.start(this.s.history.pop()!);
+  }
+
+  private skipBy(a: Actor) {
+    const cur = this.s.current;
+    if (!cur) return;
+    if (this.can(a, 'skipDirect') || cur.requester?.login === a.login) {
+      this.say('success', `⏭️ @${a.name} pulou a música`, 'skip');
+      return this.next('skipped');
+    }
+    if (!this.can(a, 'voteSkip')) return;
+    this.votes.add(a.login);
+    this.fx.event('vote.updated', { login: a.login, count: this.votes.size, needed: this.settings.rules.votesToSkip });
+    if (this.votes.size >= this.settings.rules.votesToSkip) {
+      this.say('success', '⏭️ O chat votou e pulou a música', 'skip');
+      return this.next('skipped');
+    }
+    this.changed();
+  }
+
+  private removeOwn(a: Actor) {
+    if (!this.can(a, 'removeOwn')) return;
+    const i = this.s.queue.map(t => t.requester?.login).lastIndexOf(a.login);
+    if (i < 0) return this.say('error', `@${a.name}, você não tem pedido na fila`, 'remove');
+    const [t] = this.s.queue.splice(i, 1);
+    this.fx.event('music.removed', { videoId: t.videoId, title: t.title, by: a.login });
+    this.say('success', `🗑️ @${a.name} tirou o pedido da fila`, 'remove');
+    this.changed();
+  }
+
+  // last playlist of the user (with removeOthers: anyone's); if it is playing, skip it
+  private removePlaylist(a: Actor) {
+    const any = this.can(a, 'removeOthers');
+    const target = [this.s.current, ...this.s.queue].filter(t => t?.groupId && (any || t.requester?.login === a.login)).pop();
+    if (!target) return this.say('error', `@${a.name}, não tem playlist ${any ? '' : 'sua '}na fila`, 'removePlaylist');
+    const playing = this.s.current?.groupId === target.groupId;
+    const before = this.s.queue.length;
+    this.s.queue = this.s.queue.filter(t => t.groupId !== target.groupId);
+    this.say('success', `🗑️ @${a.name} tirou a playlist (${before - this.s.queue.length + (playing ? 1 : 0)} músicas)`, 'removePlaylist');
+    this.fx.event('music.removed', { groupId: target.groupId, by: a.login });
+    if (playing) this.next('skipped'); else this.changed();
+  }
+
+  // ───────────── panel (owner) actions ─────────────
+  skip() { if (this.s.current) this.next('skipped'); }
+  setPaused(p: boolean) {
+    if (!this.s.current || this.s.paused === p) return;
+    this.s.paused = p;
+    this.fx.event(p ? 'music.paused' : 'music.resumed', {});
+    this.changed();
+  }
+  setVolume(v: number) {
+    this.s.volume = Math.max(0, Math.min(100, Math.round(v)));
+    this.fx.event('volume.changed', { volume: this.s.volume });
+    this.changed();
+  }
+  clear() {
+    this.s.queue = [];
+    this.fx.event('queue.cleared', {});
+    this.say('success', '🧹 Fila limpa', 'clear');
+    this.changed();
+  }
+  remove(key: string) {
+    const t = this.s.queue.find(t => t.key === key);
+    if (!t) return false;
+    this.s.queue = this.s.queue.filter(x => x !== t);
+    this.fx.event('music.removed', { videoId: t.videoId, title: t.title, by: this.channel });
+    this.changed();
+    return true;
+  }
+  /** keys must be a permutation of the current queue (stale reorders are rejected) */
+  reorder(keys: string[]) {
+    const byKey = new Map(this.s.queue.map(t => [t.key, t]));
+    if (keys.length !== byKey.size || !keys.every(k => byKey.has(k)) || new Set(keys).size !== keys.length) return false;
+    this.s.queue = keys.map(k => byKey.get(k)!);
+    this.fx.event('queue.updated', {});
+    this.changed();
+    return true;
+  }
+  moveToTop(key: string) {
+    const t = this.s.queue.find(t => t.key === key);
+    if (!t) return false;
+    return this.reorder([key, ...this.s.queue.filter(x => x !== t).map(x => x.key)]);
+  }
+  playNow(key: string) {
+    if (!this.moveToTop(key)) return false;
+    this.next('skipped');
+    return true;
+  }
+  setRequestsOpen(open: boolean) { this.settings.rules.requestsOpen = open; this.changed(); }
+  resetRanking() { this.s.ranking = {}; this.fx.event('ranking.reset', {}); this.changed(); }
+  updateSettings(s: MusicSettings) {
+    const fallbackWasOn = this.settings.fallback.enabled;
+    this.settings = s;
+    if (this.s.current?.source === 'fallback' && !s.fallback.enabled) this.next('skipped');
+    else if (!fallbackWasOn && s.fallback.enabled && !this.s.current) this.next('finished');
+    else this.changed();
+  }
+
+  // ───────────── player reports (overlay) ─────────────
+  // every report carries the playId it refers to; reports for an older track are ignored (dedupe + no replays)
+  async playerStarted(playId: number, duration: number, title: string) {
+    const cur = this.s.current;
+    if (playId !== this.s.playId || !cur) return;
+    if (!cur.title && title) cur.title = title.slice(0, 300);
+    if (duration) cur.durationSec = Math.round(duration);
+    const r = this.settings.rules;
+    if (cur.source !== 'fallback' && duration > r.maxDurationSec) {
+      this.say('error', `⏱️ Passa de ${Math.round(r.maxDurationSec / 60)} min, pulando`);
+      return this.next('skipped');
+    }
+    this.changed();
+    if (this.settings.lyricsEnabled && duration && wantsLyrics(cur.title)) {
+      const lines = await this.r.lyrics(cur.title, duration).catch(() => null);
+      if (lines?.length && playId === this.s.playId) { this.lyrics = lines; this.changed(); }
+    }
+  }
+  playerEnded(playId: number) { if (playId === this.s.playId && this.s.current) this.next('finished'); }
+  playerError(playId: number) {
+    const cur = this.s.current;
+    if (playId !== this.s.playId || !cur) return;
+    // drop it from the fallback list so a blocked video does not come back every lap
+    if (cur.source === 'fallback') this.fallback = this.fallback.filter(id => id !== cur.videoId);
+    else this.say('error', '⚠️ Esse vídeo não deixa tocar fora do YouTube, pulando');
+    this.next('failed');
+  }
+  playerPaused(playId: number, paused: boolean) { if (playId === this.s.playId) this.setPaused(paused); }
+
+  setPlayerConnected(on: boolean) { if (this.playerConnected !== on) { this.playerConnected = on; this.changed(); } }
+
+  private changed() { this.fx.changed(); }
+}

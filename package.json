@@ -1,0 +1,23 @@
+{
+  "name": "kash-studio",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @kash/api",
+    "dev:web": "npm run dev -w @kash/web",
+    "build": "npm run build -w @kash/web",
+    "typecheck": "tsc -p packages/contracts && tsc -p packages/music-engine && tsc -p apps/api && tsc -p apps/web",
+    "test": "vitest run",
+    "db:push": "npm run db:push -w @kash/api"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
