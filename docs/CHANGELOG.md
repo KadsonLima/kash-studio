@@ -1,7 +1,7 @@
 # Changelog
 
-## Não publicado
-- Domínio: o Kash Studio passa para `jamaicarp.com`, com o site do Jamaica RP em `/rp/`. O endereço antigo segue servindo o widget do OBS (`infrastructure/nginx/jamaicarp.com.conf`). Antes, cadastrar `https://jamaicarp.com/api/auth/twitch/callback` no app da Twitch.
+## 0.2.1 — 2026-12-30
+- Domínio: o Kash Studio passa para `jamaicarp.com`, com o site do Jamaica RP em `/rp/`. O endereço antigo segue servindo o widget do OBS (`infrastructure/nginx/jamaicarp.com.conf`). Exige `https://jamaicarp.com/api/auth/twitch/callback` cadastrado no app da Twitch.
 
 ## 0.2.0 — 2026-12-30
 - Aviso no painel quando o chat da Twitch falha, com a causa e o que fazer. Antes, a causa era trocada por "reconectando" logo em seguida.
