@@ -15,7 +15,7 @@ export function wsRoutes(app: FastifyInstance, ctx: AppCtx) {
   app.get('/ws/overlay', { websocket: true }, async (socket, req) => {
     const token = z.object({ token: z.string().regex(/^[\w-]{20,100}$/), client: z.string().regex(/^[\w-]{8,40}$/).optional() }).safeParse(req.query);
     const w = token.success ? await db.widget.findUnique({ where: { tokenHash: sha256(token.data.token) }, include: { user: { select: { blocked: true } } } }) : null;
-    if (!w || w.user.blocked) return socket.close(4001, 'invalid token');
+    if (!w || w.type !== 'music' || w.user.blocked) return socket.close(4001, 'invalid token');
     const rt = await runtimes.get(w.userId);
     // closed during the awaits: 'close' already fired, so attaching now would leave a phantom player forever
     if (socket.readyState !== socket.OPEN) return;

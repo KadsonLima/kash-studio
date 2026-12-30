@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0 — 2026-12-30
+- Novo widget **Controle na tela**: mostra botões e analógicos na live (Xbox, PlayStation, Switch Pro; três estilos; nove cores prontas). A leitura acontece no OBS, nada do que é apertado vai para o servidor.
+- O link de um tipo de widget não serve mais para abrir a conexão de outro.
+
 ## 0.2.1 — 2026-12-30
 - Domínio: o Kash Studio passa para `jamaicarp.com`, com o site do Jamaica RP em `/rp/`. O endereço antigo segue servindo o widget do OBS (`infrastructure/nginx/jamaicarp.com.conf`). Exige `https://jamaicarp.com/api/auth/twitch/callback` cadastrado no app da Twitch.
 
