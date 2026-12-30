@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Save } from 'lucide-react';
 import { COMMAND_IDS, COMMAND_LABEL, type CommandId } from '@kash/contracts';
+import { api } from '../lib/api.ts';
 import { useSettings } from '../lib/useSettings.ts';
-import { Button, PageHeader, Spinner, inputCls } from '../shell/ui.tsx';
+import { Button, PageHeader, Spinner, Toggle, inputCls, useAction } from '../shell/ui.tsx';
 
 const WHAT: Record<CommandId, string> = {
   request: 'nome, link do YouTube, faixa do Spotify ou playlist', skip: 'vota para pular (ou pula direto, conforme permissão)', remove: 'tira o último pedido da pessoa',
@@ -18,6 +20,7 @@ export default function Commands() {
       {dirty && <Button variant="quiet" onClick={reset}>Descartar</Button>}
       <Button variant="primary" onClick={save} busy={saving} disabled={!dirty}><Save size={16} />Salvar</Button>
     </PageHeader>
+    <Replies />
     <div className="overflow-x-auto rounded-xl border border-line bg-card">
       <table className="w-full min-w-[860px] text-sm">
         <thead className="text-left text-xs text-mute"><tr className="border-b border-line">
@@ -38,8 +41,24 @@ export default function Commands() {
         })}</tbody>
       </table>
     </div>
-    <p className="mt-3 text-xs text-mute">Respostas no chat precisam estar ligadas em Integrações. A espera vale por pessoa; quem tem a permissão "Ignorar cooldown" não espera. Nomes e apelidos não podem se repetir entre comandos.</p>
+    <p className="mt-3 text-xs text-mute">A coluna Responder no chat escolhe quais comandos respondem quando a opção acima está ligada. A espera vale por pessoa; quem tem a permissão "Ignorar cooldown" não espera. Nomes e apelidos não podem se repetir entre comandos.</p>
   </>;
+}
+
+interface Chat { linked: boolean; chatEnabled: boolean; chatReplies: boolean }
+/** the channel-wide switch; saves by itself, unlike the table */
+function Replies() {
+  const { run, busy } = useAction();
+  const [tw, setTw] = useState<Chat | null>(null);
+  const load = () => api<{ twitch: Chat }>('/api/integrations').then(i => setTw(i.twitch));
+  useEffect(() => { void load().catch(() => {}); }, []);
+  if (!tw) return null;
+  const listening = tw.linked && tw.chatEnabled;
+  return <div className="mb-4 rounded-xl border border-line bg-card px-4 py-2">
+    <Toggle label="Responder no chat" hint='O Kash avisa no chat, pela sua conta: "🎵 @fulano adicionou: nome da música".' checked={listening && tw.chatReplies} disabled={!listening || busy === 'replies'}
+      onChange={v => void run('replies', () => api('/api/integrations/twitch', { method: 'PUT', body: { chatEnabled: tw.chatEnabled, chatReplies: v } }).then(load), v ? 'Respostas ligadas' : 'Respostas desligadas')} />
+    {!listening && <p className="pb-2 text-xs text-mute">Para usar, {tw.linked ? 'ligue "Ouvir comandos do chat"' : 'conecte a Twitch'} em <Link className="text-ink underline" to="/integrations">Integrações</Link>.</p>}
+  </div>;
 }
 
 function Aliases({ value, onChange, label }: { value: string[]; onChange: (v: string[]) => void; label: string }) {

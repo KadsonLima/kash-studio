@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.0
+- Respostas no chat: dizem quem adicionou qual música e a posição na fila; votar, pausar e continuar também respondem. A opção de ligar e desligar aparece em Comandos, e o simulador mostra o que foi (ou não) enviado e por quê.
+
 ## 0.5.0
 - O tema azul-escuro agora se chama Oceano.
 - Teclas na tela: widget de WASD e outras teclas, lidas por um script do próprio OBS (Windows). Aceita o desenho da pessoa: um para todas as teclas ou um por tecla.

@@ -9,10 +9,10 @@ import { SAMPLE_TRACKS, sampleState } from '../widget/sample.ts';
 
 // Scripted, fictional chat. Nothing connects to Twitch or plays audio on this page.
 const SCRIPT: { user: string; color: string; text: string; apply: (s: PublicState) => [PublicState, string] }[] = [
-  { user: 'LunaFPS', color: '#ff7ab6', text: '!musica despacito', apply: s => [{ ...s, current: SAMPLE_TRACKS[0], queue: [], playId: s.playId + 1, votes: { count: 0, needed: 3 } }, '🎵 @LunaFPS pediu: Despacito'] },
-  { user: 'TiagoCraft', color: '#6ec1ff', text: '!musica https://youtu.be/fJ9rUzIMcZQ', apply: s => [{ ...s, queue: [...s.queue, SAMPLE_TRACKS[1]] }, '🎵 @TiagoCraft pediu: Bohemian Rhapsody'] },
+  { user: 'LunaFPS', color: '#ff7ab6', text: '!musica despacito', apply: s => [{ ...s, current: SAMPLE_TRACKS[0], queue: [], playId: s.playId + 1, votes: { count: 0, needed: 3 } }, '🎵 @LunaFPS adicionou: Despacito'] },
+  { user: 'TiagoCraft', color: '#6ec1ff', text: '!musica https://youtu.be/fJ9rUzIMcZQ', apply: s => [{ ...s, queue: [...s.queue, SAMPLE_TRACKS[1]] }, '🎵 @TiagoCraft adicionou: Bohemian Rhapsody'] },
   { user: 'mel_rush', color: '#3ddc97', text: '!pular', apply: s => [{ ...s, votes: { count: 1, needed: 3 } }, ''] },
-  { user: 'Duduzera', color: '#ffbf00', text: '!musica open.spotify.com/track/…', apply: s => [{ ...s, queue: [...s.queue, SAMPLE_TRACKS[3]] }, '🎵 @Duduzera pediu: Uptown Funk'] },
+  { user: 'Duduzera', color: '#ffbf00', text: '!musica open.spotify.com/track/…', apply: s => [{ ...s, queue: [...s.queue, SAMPLE_TRACKS[3]] }, '🎵 @Duduzera adicionou: Uptown Funk'] },
   { user: 'xandao', color: '#c3a1ff', text: '!pular', apply: s => [{ ...s, votes: { count: 2, needed: 3 } }, ''] },
   { user: 'bia.gg', color: '#ff6675', text: '!pular', apply: s => [{ ...s, current: s.queue[0] ?? null, queue: s.queue.slice(1), playId: s.playId + 1, votes: { count: 0, needed: 3 } }, '⏭️ O chat votou e pulou a música'] },
 ];

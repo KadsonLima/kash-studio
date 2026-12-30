@@ -1,6 +1,6 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type WebSocket from 'ws';
-import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatStatus, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type WidgetDesign } from '@kash/contracts';
+import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatReply, type ChatStatus, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type WidgetDesign } from '@kash/contracts';
 import { MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
 import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
@@ -20,6 +20,8 @@ export function readSettings(raw: unknown): MusicSettings {
   return ok.success ? ok.data : structuredClone(d);
 }
 
+const MAX_REPLIES_WAITING = 10;
+
 export class ChannelRuntime {
   engine!: MusicEngine;
   clients = new Set<Client>();
@@ -30,6 +32,9 @@ export class ChannelRuntime {
   private statusWrite: Promise<unknown> = Promise.resolve();
   private watch: NodeJS.Timeout | null = null;
   private lastProgress = { playId: -1, position: 0 };
+  private replies: Promise<unknown> = Promise.resolve();
+  private replying = 0;
+  private replySeq = 0;
 
   constructor(readonly userId: string, readonly login: string, private twitchId: string, private d: Deps) {}
 
@@ -42,6 +47,7 @@ export class ChannelRuntime {
         changed: () => { this.scheduleSave(); this.broadcast({ type: 'state', state: this.state() }); },
         event: (type, data) => this.logEvent(type, data),
         notice: (n, cmd) => this.notice(n, cmd),
+        reply: (text, cmd) => this.reply(text, cmd),
         seek: (playId, position) => this.broadcast({ type: 'seek', playId, position }, 'overlay'),
       },
     });
@@ -97,7 +103,20 @@ export class ChannelRuntime {
   private notice(n: Notice, cmd?: CommandId) {
     const c = cmd ? this.engine.settings.commands[cmd] : null;
     if (!c || c.overlayNotify) this.broadcast({ type: 'notice', notice: n });
-    if (c?.chatReply && this.chatReplies && this.chat) void this.say(n.text);
+  }
+
+  /** one at a time, so answers keep their order; in a flood the extra ones are dropped instead of arriving late */
+  private reply(text: string, cmd: CommandId) {
+    const id = ++this.replySeq;
+    const tell = (status: ChatReply['status'], problem?: string) => this.broadcast({ type: 'reply', reply: { id, text, status, problem } }, 'dashboard');
+    if (!this.engine.settings.commands[cmd].chatReply || !this.chatReplies || !this.chat) return tell('off');
+    if (this.replying >= MAX_REPLIES_WAITING) return tell('failed', 'muitas respostas ao mesmo tempo');
+    this.replying++;
+    this.replies = this.replies.then(async () => {
+      const problem = await this.say(text);
+      if (problem) this.d.log('send chat failed', problem);
+      tell(problem ? 'failed' : 'sent', problem ?? undefined);
+    }).catch(e => this.d.log('send chat failed', String(e))).finally(() => { this.replying--; });
   }
 
   // ───────── sockets ─────────
@@ -177,11 +196,13 @@ export class ChannelRuntime {
     this.statusWrite = this.statusWrite.then(() => this.d.db.twitchAccount.updateMany({ where: { userId: this.userId }, data: { status } })).catch(() => {});
   }
 
-  private async say(text: string) {
+  /** null when the message is in the chat, otherwise why it is not */
+  private async say(text: string): Promise<string | null> {
     try {
-      const r = await this.d.twitch.sendChat(await this.token(), this.twitchId, text);
-      if (!r.ok) this.d.log('send chat failed', r.status);
-    } catch (e) { this.d.log('send chat failed', String(e)); }
+      let r = await this.d.twitch.sendChat(await this.token(), this.twitchId, text);
+      if (r.status === 401) r = await this.d.twitch.sendChat(await this.token(true), this.twitchId, text);
+      return r.problem;
+    } catch (e) { this.d.log('send chat failed', String(e)); return 'a Twitch não respondeu'; }
   }
 
   async shutdown() { this.stopWatch(); this.stopChat(); await this.statusWrite; await this.flush(); }

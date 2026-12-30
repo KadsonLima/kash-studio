@@ -153,7 +153,7 @@ function Content({ c, ctx }: { c: WidgetComponent; ctx: RenderCtx }) {
     }
     case 'notifications':
       return <div style={{ display: 'flex', flexDirection: 'column', alignItems: c.text.align === 'center' ? 'center' : c.text.align === 'right' ? 'flex-end' : 'flex-start', gap: 4 }}>
-        {(ctx.notices.length || !ctx.editor ? ctx.notices.slice(-3) : [{ id: 0, kind: 'success' as const, text: '🎵 @fulano pediu: exemplo de notificação' }]).map(n => (
+        {(ctx.notices.length || !ctx.editor ? ctx.notices.slice(-3) : [{ id: 0, kind: 'success' as const, text: '🎵 @fulano adicionou: exemplo de notificação' }]).map(n => (
           <div key={n.id} className={ctx.editor ? '' : 'kw-toast'} style={{
             padding: '8px 14px', borderRadius: c.text.italic ? 0 : 10, width: 'fit-content', maxWidth: '100%',
             clipPath: c.text.italic ? 'polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%)' : undefined,

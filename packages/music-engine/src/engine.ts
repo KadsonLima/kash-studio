@@ -41,7 +41,8 @@ export interface Snapshot {
 export interface Effects {
   changed(): void;                                      // persist snapshot + broadcast state
   event(type: EventType, data: Record<string, unknown>): void;
-  notice(n: Notice, command?: CommandId): void;         // overlay toast and (if enabled) chat reply
+  notice(n: Notice, command?: CommandId): void;         // overlay toast
+  reply(text: string, command: CommandId): void;        // answer in the Twitch chat (if enabled)
   seek(playId: number, position: number): void;
 }
 
@@ -116,8 +117,10 @@ export class MusicEngine {
   // the owner passes every permission check, which must not make all of their requests jump the queue
   private hasPriority(a: Actor) { return a.login !== this.channel && !a.roles.has('broadcaster') && this.can(a, 'priority'); }
 
-  private say(kind: Notice['kind'], text: string, command?: CommandId) {
+  /** toast on the overlay + answer in the chat, where there is room for more (chat) */
+  private say(kind: Notice['kind'], text: string, command?: CommandId, chat = text) {
     this.fx.notice({ id: ++this.noticeSeq, kind, text }, command);
+    if (command) this.fx.reply(chat, command);
   }
 
   // ───────────── chat ─────────────
@@ -141,8 +144,12 @@ export class MusicEngine {
       case 'skip': return this.skipBy(a);
       case 'remove': return this.removeOwn(a);
       case 'removePlaylist': return this.removePlaylist(a);
-      case 'pause': if (this.can(a, 'pause') && this.s.current) this.setPaused(!this.s.paused); return;
-      case 'resume': if (this.can(a, 'pause') && this.s.current) this.setPaused(false); return;
+      case 'pause': case 'resume': {
+        const to = cmd === 'pause' && !this.s.paused;
+        if (!this.can(a, 'pause') || !this.s.current || this.s.paused === to) return;
+        this.setPaused(to);
+        return this.fx.reply(to ? `⏸️ @${a.name} pausou a música` : `▶️ @${a.name} continuou a música`, cmd);
+      }
       case 'volume': {
         if (!this.can(a, 'volume')) return;
         const v = Number(rest[0]);
@@ -227,7 +234,8 @@ export class MusicEngine {
 
     const t: Track = { key: newKey(), videoId, title, requester: { login: a.login, name: a.name }, source, durationSec: info?.durationSec };
     this.enqueue([t], this.hasPriority(a));
-    this.say('success', `🎵 @${a.name} pediu: ${title || 'nova música'}`, 'request');
+    const added = `🎵 @${a.name} adicionou: ${title || 'nova música'}`;
+    this.say('success', added, 'request', `${added} · ${this.startsNow() ? 'já vai tocar' : `${this.s.queue.indexOf(t) + 1}ª da fila`}`);
     this.fx.event('music.requested', { login: a.login, name: a.name, videoId, title, source });
     this.afterEnqueue();
   }
@@ -259,7 +267,9 @@ export class MusicEngine {
     }
     if (!fresh.length) return fail('nenhuma música dessa playlist pode tocar aqui');
     this.enqueue(fresh, this.hasPriority(a));
-    this.say('success', `🎶 @${a.name} colocou ${fresh.length} músicas da playlist`, 'request');
+    const added = `🎶 @${a.name} adicionou ${fresh.length} ${fresh.length === 1 ? 'música' : 'músicas'} da playlist`;
+    const names = fresh.slice(0, 3).map(t => t.title).filter(Boolean), more = fresh.length - names.length;
+    this.say('success', added, 'request', names.length ? `${added}: ${names.join(' · ')}${more ? ` e mais ${more}` : ''}` : added);
     this.fx.event('music.requested', { login: a.login, name: a.name, playlist: list, count: fresh.length, source });
     this.afterEnqueue();
   }
@@ -280,9 +290,9 @@ export class MusicEngine {
     this.s.queue.splice(at, 0, ...tracks);
   }
 
+  private startsNow() { const cur = this.s.current; return !cur || (cur.source === 'fallback' && this.settings.fallback.interruptForRequests); }
   private afterEnqueue() {
-    const cur = this.s.current;
-    if (!cur || (cur.source === 'fallback' && this.settings.fallback.interruptForRequests)) this.next('finished');
+    if (this.startsNow()) this.next('finished');
     else this.changed();
   }
 
@@ -356,12 +366,14 @@ export class MusicEngine {
       return this.next('skipped');
     }
     if (!this.can(a, 'voteSkip')) return;
+    const voted = this.votes.has(a.login);
     this.votes.add(a.login);
     this.fx.event('vote.updated', { login: a.login, count: this.votes.size, needed: this.settings.rules.votesToSkip });
     if (this.votes.size >= this.settings.rules.votesToSkip) {
       this.say('success', '⏭️ O chat votou e pulou a música', 'skip');
       return this.next('skipped');
     }
+    if (!voted) this.fx.reply(`🗳️ @${a.name} votou para pular (${this.votes.size}/${this.settings.rules.votesToSkip})`, 'skip');
     this.changed();
   }
 
@@ -371,7 +383,7 @@ export class MusicEngine {
     if (i < 0) return this.say('error', `@${a.name}, você não tem pedido na fila`, 'remove');
     const [t] = this.s.queue.splice(i, 1);
     this.fx.event('music.removed', { videoId: t.videoId, title: t.title, by: a.login });
-    this.say('success', `🗑️ @${a.name} tirou o pedido da fila`, 'remove');
+    this.say('success', `🗑️ @${a.name} tirou o pedido da fila`, 'remove', `🗑️ @${a.name} tirou da fila: ${t.title || 'o pedido'}`);
     this.changed();
   }
 

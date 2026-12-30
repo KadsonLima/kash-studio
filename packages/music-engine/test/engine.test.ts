@@ -19,13 +19,14 @@ function fakeResolver(over: Partial<Resolver> = {}): Resolver {
 const user = (login: string, ...roles: Role[]): Actor => ({ login, name: login.toUpperCase(), roles: new Set(roles) });
 const viewer = user('fulano'), other = user('beltrano'), mod = user('moddy', 'moderator'), owner = user('canal', 'broadcaster');
 
+let replies: string[];
 let notices: { kind: string; text: string; cmd?: string }[], events: string[], clock: number;
 function make(settings: Partial<MusicSettings> = {}, resolver = fakeResolver()) {
-  notices = []; events = []; clock = 1_000_000;
+  notices = []; replies = []; events = []; clock = 1_000_000;
   return new MusicEngine({
     channelLogin: 'canal', resolver, now: () => clock,
     settings: { ...structuredClone(DEFAULT_MUSIC_SETTINGS), ...settings },
-    effects: { changed() {}, event: t => events.push(t), notice: (n, cmd) => notices.push({ kind: n.kind, text: n.text, cmd }), seek() {} },
+    effects: { changed() {}, event: t => events.push(t), notice: (n, cmd) => notices.push({ kind: n.kind, text: n.text, cmd }), reply: t => replies.push(t), seek() {} },
   });
 }
 const lastNotice = () => notices.at(-1)!;
@@ -41,7 +42,7 @@ describe('requests', () => {
     expect(s.current?.videoId).toBe(vid(1));
     expect(s.queue.map(t => t.videoId)).toEqual([vid(2)]);
     expect(s.playId).toBe(1);
-    expect(lastNotice().text).toContain('pediu: Song');
+    expect(lastNotice().text).toContain('adicionou: Song');
   });
 
   it('searches by name and through spotify', async () => {
@@ -303,7 +304,7 @@ describe('panel actions', () => {
     await e.handleChat(viewer, `!musica ${link(1)}`);
     await e.handleChat(viewer, `!musica ${link(2)}`);
     const restored = new MusicEngine({ channelLogin: 'canal', settings: DEFAULT_MUSIC_SETTINGS, resolver: fakeResolver(),
-      effects: { changed() {}, event() {}, notice() {}, seek() {} }, snapshot: e.snapshot() });
+      effects: { changed() {}, event() {}, notice() {}, reply() {}, seek() {} }, snapshot: e.snapshot() });
     expect(restored.publicState().current?.videoId).toBe(vid(1));
     expect(restored.publicState().queue[0].videoId).toBe(vid(2));
   });
@@ -397,5 +398,31 @@ describe('reviewed bugs', () => {
     e.settings.rules.blockedKeywords = ['f'];
     e.skip();
     expect(e.publicState().current).toBeNull();
+  });
+});
+
+describe('chat replies', () => {
+  it('says who added which song and where it is in the queue', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(other, `!musica ${link(2)}`);
+    await e.handleChat(viewer, `!musica ${link(3)}`);
+    expect(replies).toEqual([`🎵 @FULANO adicionou: Song ${vid(1)} · já vai tocar`, `🎵 @BELTRANO adicionou: Song ${vid(2)} · 1ª da fila`, `🎵 @FULANO adicionou: Song ${vid(3)} · 2ª da fila`]);
+    expect(lastNotice().text).toBe(`🎵 @FULANO adicionou: Song ${vid(3)}`);  // the overlay stays short
+  });
+  it('names the songs of a playlist', async () => {
+    const e = make();
+    await e.handleChat(mod, '!musica https://www.youtube.com/playlist?list=PL1234567890abcdef');
+    expect(replies.at(-1)).toBe(`🎶 @MODDY adicionou 5 músicas da playlist: Song ${vid(10)} · Song ${vid(11)} · Song ${vid(12)} e mais 2`);
+  });
+  it('answers votes once per person, pause and resume, but not the panel buttons', async () => {
+    const e = make();
+    await e.handleChat(owner, `!musica ${link(1)}`);
+    replies = [];
+    await e.handleChat(viewer, '!pular'); await e.handleChat(viewer, '!pular');
+    await e.handleChat(viewer, '!pausar');  // not allowed: silent
+    await e.handleChat(mod, '!pausar'); await e.handleChat(mod, '!continuar'); await e.handleChat(mod, '!continuar');
+    e.setPaused(true);
+    expect(replies).toEqual(['🗳️ @FULANO votou para pular (1/3)', '⏸️ @MODDY pausou a música', '▶️ @MODDY continuou a música']);
   });
 });

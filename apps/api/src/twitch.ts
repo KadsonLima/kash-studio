@@ -54,6 +54,7 @@ export class TwitchApi {
 
   async helix(method: string, path: string, accessToken: string, body?: unknown) {
     return fetch(`${HELIX}${path}`, {
+      signal: AbortSignal.timeout(10_000),
       method, body: body ? JSON.stringify(body) : undefined,
       headers: { 'Client-Id': this.clientId, Authorization: `Bearer ${accessToken}`, ...(body ? { 'Content-Type': 'application/json' } : {}) },
     });
@@ -64,7 +65,11 @@ export class TwitchApi {
     return (await r.json() as { data: TwitchUser[] }).data[0];
   }
   async sendChat(accessToken: string, broadcasterId: string, message: string) {
-    return this.helix('POST', '/chat/messages', accessToken, { broadcaster_id: broadcasterId, sender_id: broadcasterId, message: message.slice(0, 500) });
+    const r = await this.helix('POST', '/chat/messages', accessToken, { broadcaster_id: broadcasterId, sender_id: broadcasterId, message: message.slice(0, 500) });
+    if (!r.ok) return { status: r.status, problem: `a Twitch recusou a mensagem (${r.status})` };
+    // 200 does not mean it was shown: AutoMod, chat modes and repeated messages are only told in the body
+    const sent = (await r.json() as { data?: { is_sent: boolean; drop_reason?: { message?: string } | null }[] }).data?.[0];
+    return { status: r.status, problem: sent?.is_sent ? null : `a Twitch segurou a mensagem${sent?.drop_reason?.message ? `: ${sent.drop_reason.message}` : ''}` };
   }
 }
 

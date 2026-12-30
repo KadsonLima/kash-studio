@@ -42,6 +42,9 @@ export const CHAT_STATUSES = [
 ] as const;
 export type ChatStatus = (typeof CHAT_STATUSES)[number];
 
+/** what a command answered in the Twitch chat. off: the owner turned answers off, so nothing was sent */
+export interface ChatReply { id: number; text: string; status: 'sent' | 'off' | 'failed'; problem?: string }
+
 export type ServerMessage =
   | { type: 'hello'; role: 'player' | 'mirror' | 'dashboard'; position: number; state: PublicState;  // position: where the current track is, so a reloaded overlay resumes
       design: WidgetDesign | null; assetBase: string }
@@ -51,6 +54,7 @@ export type ServerMessage =
   | { type: 'progress'; playId: number; position: number; duration: number }
   | { type: 'notice'; notice: Notice }
   | { type: 'chat'; status: ChatStatus }  // dashboards only
+  | { type: 'reply'; reply: ChatReply }   // dashboards only
   | { type: 'seek'; playId: number; position: number }
   | { type: 'revoked' };
 

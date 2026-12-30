@@ -203,7 +203,7 @@ function PreviewModal({ design, onClose }: { design: WidgetDesign; onClose: () =
   const [notices, setNotices] = useState<{ id: number; kind: 'success' | 'error'; text: string }[]>([]);
   useEffect(() => {
     const t = setInterval(() => setPos(p => (p + 0.5) % 229), 500);
-    const n = setInterval(() => setNotices([{ id: Date.now(), kind: 'success', text: '🎵 @LunaFPS pediu: Bohemian Rhapsody' }]), 6000);
+    const n = setInterval(() => setNotices([{ id: Date.now(), kind: 'success', text: '🎵 @LunaFPS adicionou: Bohemian Rhapsody' }]), 6000);
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     addEventListener('keydown', esc);
     return () => { clearInterval(t); clearInterval(n); removeEventListener('keydown', esc); };

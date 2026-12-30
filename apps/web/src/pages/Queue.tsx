@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
 import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
@@ -111,7 +112,7 @@ function Simulator() {
   const [text, setText] = useState('');
   const examples = live.state ? [`${live.state.commandNames.request} https://youtu.be/dQw4w9WgXcQ`, live.state.commandNames.skip, '!fila', '!tocando'] : [];
   return <Card title={<span className="flex items-center gap-2"><FlaskConical size={16} className="text-accent" />Simular chat</span>} className="h-fit">
-    <p className="mb-3 text-xs text-mute">Teste comandos sem abrir a Twitch. Roda no seu canal, com os cargos que você escolher. As respostas aparecem como notificação no widget.</p>
+    <p className="mb-3 text-xs text-mute">Teste comandos sem abrir a Twitch. Roda no seu canal, com os cargos que você escolher. Com as respostas ligadas em <Link className="text-ink underline" to="/music/commands">Comandos</Link>, elas vão de verdade para o seu chat.</p>
     <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (text.trim()) void run('sim', () => api('/api/music/simulate', { body: { login, roles: roles.filter(r => r !== 'everyone'), text } }).then(s => { live.setState(s); setText(''); })); }}>
       <Input value={login} onChange={e => setLogin(e.target.value.replace(/\W/g, '').slice(0, 25))} aria-label="Nome do espectador" />
       <div className="flex flex-wrap gap-1.5">
@@ -122,8 +123,12 @@ function Simulator() {
       <Button variant="primary" className="w-full justify-center" busy={busy === 'sim'}>Enviar como @{login || '…'}</Button>
     </form>
     <div className="mt-3 flex flex-wrap gap-1.5">{examples.map(x => <button key={x} onClick={() => setText(x)} className="rounded bg-bg px-2 py-1 text-xs text-mute hover:text-ink">{x.length > 28 ? x.slice(0, 26) + '…' : x}</button>)}</div>
-    {live.notices.length > 0 && <ul className="mt-4 space-y-1.5 border-t border-line pt-3 text-xs">
-      {live.notices.slice(-6).reverse().map(n => <li key={n.id} className={n.kind === 'error' ? 'text-live' : 'text-mute'}>{n.text}</li>)}
-    </ul>}
+    {live.replies.length > 0 && <div className="mt-4 border-t border-line pt-3 text-xs" aria-live="polite">
+      <p className="mb-2 font-medium">Respostas no chat</p>
+      <ul className="space-y-2">
+        {live.replies.slice(-6).reverse().map(r => <li key={r.id} className="break-words">{r.text}
+          <span className={`block ${r.status === 'failed' ? 'text-live' : 'text-mute'}`}>{r.status === 'sent' ? 'Enviada' : r.status === 'off' ? 'Não enviada: respostas desligadas' : `Não enviada: ${r.problem}`}</span></li>)}
+      </ul>
+    </div>}
   </Card>;
 }

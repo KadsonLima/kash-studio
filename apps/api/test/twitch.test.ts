@@ -1,5 +1,7 @@
 import { it, expect, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { DEFAULT_MUSIC_SETTINGS } from '@kash/contracts';
+import { ChannelRuntime } from '../src/runtime.ts';
 import { chatProblem, EventSubChat, rolesFromBadges, TwitchApi, TwitchError, type ChatMessage } from '../src/twitch.ts';
 
 // mock of wss://eventsub.wss.twitch.tv: same message shapes as the EventSub WebSocket reference
@@ -116,4 +118,47 @@ it('a revocation is not replaced by "disconnected"', async () => {
   await wait();
   expect(status.at(-1)).toBe('error:revoked');
   m.wss.close();
+});
+
+it('knows a chat message was not shown even when Twitch answers 200', async () => {
+  const api = new TwitchApi('id', 'secret');
+  const answer = (body: unknown, status = 200) => vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(new Response(JSON.stringify(body), { status }));
+  const f = answer({ data: [{ message_id: 'a', is_sent: true, drop_reason: null }] });
+  expect(await api.sendChat('t', '1', 'oi')).toEqual({ status: 200, problem: null });
+  answer({ data: [{ message_id: '', is_sent: false, drop_reason: { code: 'x', message: 'held by AutoMod' } }] });
+  expect((await api.sendChat('t', '1', 'oi')).problem).toContain('held by AutoMod');
+  answer({ message: 'no' }, 403);
+  expect(await api.sendChat('t', '1', 'oi')).toMatchObject({ status: 403, problem: expect.stringContaining('403') });
+  f.mockRestore();
+});
+
+function replyRuntime(sendChat: (tok: string, id: string, text: string) => Promise<{ status: number; problem: string | null }>) {
+  const told: any[] = [];
+  const r = new ChannelRuntime('u', 'canal', '1', { twitch: { sendChat }, log: () => {} } as any) as any;
+  r.engine = { settings: structuredClone(DEFAULT_MUSIC_SETTINGS) };
+  r.token = async (force?: boolean) => (force ? 'new' : 'old');
+  r.clients.add({ kind: 'dashboard', ws: { readyState: 1, send: (s: string) => told.push(JSON.parse(s).reply) } });
+  return { r, told };
+}
+
+it('answers in order, renews an expired login, and drops the excess of a flood', async () => {
+  const sent: string[] = [];
+  const { r, told } = replyRuntime(async (tok, _id, text) => { await wait(5); if (tok === 'old') return { status: 401, problem: 'x' }; sent.push(text); return { status: 200, problem: null }; });
+  r.chat = {}; r.chatReplies = true;
+  for (let i = 0; i < 12; i++) r.reply(`m${i}`, 'request');
+  await r.replies;
+  expect(sent).toEqual(Array.from({ length: 10 }, (_, i) => `m${i}`));
+  expect(told.filter(t => t.status === 'failed')).toHaveLength(2);
+  r.reply('later', 'request'); await r.replies;
+  expect(sent.at(-1)).toBe('later');
+});
+
+it('sends nothing with the switch or the command turned off', async () => {
+  const send = vi.fn(async () => ({ status: 200, problem: null }));
+  const { r, told } = replyRuntime(send);
+  r.chat = {}; r.reply('a', 'request');
+  r.chatReplies = true; r.engine.settings.commands.request.chatReply = false; r.reply('b', 'request');
+  await r.replies;
+  expect(send).not.toHaveBeenCalled();
+  expect(told.map(t => t.status)).toEqual(['off', 'off']);
 });

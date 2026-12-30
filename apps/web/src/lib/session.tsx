@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { ChatStatus, Notice, PublicState, ServerMessage } from '@kash/contracts';
+import type { ChatReply, ChatStatus, PublicState, ServerMessage } from '@kash/contracts';
 import { api, ApiError } from './api.ts';
 
 export interface Me { id: string; login: string; displayName: string; avatarUrl: string | null; role: 'user' | 'admin'; plan: string }
@@ -19,15 +19,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 }
 
 /** live channel state for the dashboard (one socket, reconnects; progress interpolated between reports) */
-export interface Live { state: PublicState | null; connected: boolean; chat: ChatStatus; progress: { position: number; duration: number }; notices: Notice[]; setState: (s: PublicState) => void }
-const LiveCtx = createContext<Live>({ state: null, connected: false, chat: 'disconnected', progress: { position: 0, duration: 0 }, notices: [], setState: () => {} });
+export interface Live { state: PublicState | null; connected: boolean; chat: ChatStatus; progress: { position: number; duration: number }; replies: ChatReply[]; setState: (s: PublicState) => void }
+const LiveCtx = createContext<Live>({ state: null, connected: false, chat: 'disconnected', progress: { position: 0, duration: 0 }, replies: [], setState: () => {} });
 export const useLive = () => useContext(LiveCtx);
 
 export function LiveProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<PublicState | null>(null);
   const [connected, setConnected] = useState(false);
   const [chat, setChat] = useState<ChatStatus>('disconnected');
-  const [notices, setNotices] = useState<Notice[]>([]);
+  const [replies, setReplies] = useState<ChatReply[]>([]);
   const last = useRef({ playId: -1, position: 0, duration: 0, at: 0 });
   const [, force] = useState(0);
   const stateRef = useRef(state);
@@ -45,7 +45,7 @@ export function LiveProvider({ children }: { children: ReactNode }) {
           setState(m.state);
         } else if (m.type === 'progress') last.current = { playId: m.playId, position: m.position, duration: m.duration, at: Date.now() };
         else if (m.type === 'chat') setChat(m.status);
-        else if (m.type === 'notice') setNotices(n => [...n.slice(-19), m.notice]);
+        else if (m.type === 'reply') setReplies(r => [...r.slice(-19), m.reply]);
       };
       ws.onclose = () => { setConnected(false); if (!stop) timer = window.setTimeout(connect, Math.min(20_000, 1000 * 2 ** retry++)); };
     };
@@ -57,5 +57,5 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   const l = last.current, s = stateRef.current;
   const running = s?.current && !s.paused && s.playerConnected && l.playId === s.playId && l.at;
   const position = Math.min(l.duration || Infinity, l.position + (running ? (Date.now() - l.at) / 1000 : 0));
-  return <LiveCtx.Provider value={{ state, connected, chat, progress: { position: s?.current ? position : 0, duration: s?.current ? l.duration : 0 }, notices, setState }}>{children}</LiveCtx.Provider>;
+  return <LiveCtx.Provider value={{ state, connected, chat, progress: { position: s?.current ? position : 0, duration: s?.current ? l.duration : 0 }, replies, setState }}>{children}</LiveCtx.Provider>;
 }
