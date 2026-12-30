@@ -13,6 +13,7 @@ import { Runtimes } from './runtime.ts';
 import { TwitchApi } from './twitch.ts';
 import { musicRoutes } from './routes/music.ts';
 import { screenRoutes } from './routes/screen.ts';
+import { transitionRoutes } from './routes/transition.ts';
 import { widgetRoutes } from './routes/widget.ts';
 import { assetRoutes } from './routes/assets.ts';
 import { accountRoutes } from './routes/account.ts';
@@ -81,6 +82,7 @@ export async function buildApp(env: Env, over: { db?: PrismaClient; resolver?: R
   musicRoutes(app, ctx);
   widgetRoutes(app, ctx);
   screenRoutes(app, ctx);
+  transitionRoutes(app, ctx);
   assetRoutes(app, ctx);
   accountRoutes(app, ctx);
   wsRoutes(app, ctx);

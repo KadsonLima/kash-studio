@@ -10,6 +10,7 @@ const OverlayPage = p(() => import('./overlay/OverlayPage.tsx'));
 const ControllerOverlay = p(() => import('./controller/ControllerOverlay.tsx'));
 const KeyboardOverlay = p(() => import('./keyboard/KeyboardOverlay.tsx'));
 const KeyboardPage = p(() => import('./keyboard/KeyboardPage.tsx'));
+const TransitionPage = p(() => import('./transition/TransitionPage.tsx'));
 const ControllerPage = p(() => import('./controller/ControllerPage.tsx'));
 const AppShell = p(() => import('./shell/AppShell.tsx'));
 const Landing = p(() => import('./pages/Landing.tsx'));
@@ -54,6 +55,7 @@ function App() {
           <Route path="/music/setup" element={<Setup />} />
           <Route path="/controller" element={<ControllerPage />} />
           <Route path="/keyboard" element={<KeyboardPage />} />
+          <Route path="/transitions" element={<TransitionPage />} />
           <Route path="/assets" element={<Assets />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/settings" element={<Settings />} />

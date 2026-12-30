@@ -133,6 +133,7 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
   });
 
   // ───────── playlists (fallback) ─────────
+  const MAX_ITEMS = 500;
   const Item = z.object({ videoId: z.string().regex(/^[\w-]{11}$/), title: z.string().max(300) });
   const mine = async (userId: string, id: string) => {
     const p = await db.playlist.findFirst({ where: { id, userId } });
@@ -165,18 +166,23 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     const p = await mine(u.id, id);
     const items = p.items as z.infer<typeof Item>[];
     const vid = youtubeVideoId(url), list = youtubePlaylistId(url) ?? (vid ? null : bareListId(url));
-    let ids: string[];
-    try { ids = vid ? [vid] : list ? await resolver.playlist(list, 500 - items.length) : []; }
-    catch (e) { if (e instanceof SearchUnavailable) throw new HttpError(400, 'importar playlists exige YOUTUBE_API_KEY; adicione vídeos um a um'); throw e; }
+    if (items.length >= MAX_ITEMS) throw new HttpError(400, `esta playlist já tem ${MAX_ITEMS} músicas, o máximo`);
+    let ids: string[] = [];
+    // a link copied while a song plays carries both the song and its playlist: here the playlist is what matters
+    try { if (list) ids = await resolver.playlist(list, 5000); }
+    catch (e) { if (!(e instanceof SearchUnavailable)) throw e; if (!vid) throw new HttpError(400, 'importar playlists exige YOUTUBE_API_KEY; adicione vídeos um a um'); }
+    // YouTube mixes and private lists cannot be read: keep at least the song
+    const songOnly = !!list && !ids.length && !!vid;
+    if (!ids.length && vid) ids = [vid];
     if (!ids.length) throw new HttpError(400, 'link inválido ou playlist vazia/privada');
     const known = new Set(items.map(i => i.videoId));
-    const fresh = [...new Set(ids)].filter(i => !known.has(i)).slice(0, 500 - items.length);
+    const unknown = [...new Set(ids)].filter(i => !known.has(i)), fresh = unknown.slice(0, MAX_ITEMS - items.length);
     const info = await resolver.videos(fresh);
     const add = fresh.filter(i => info.get(i) !== null).map(i => ({ videoId: i, title: info.get(i)?.title ?? '' }));
     const updated = await db.playlist.update({ where: { id }, data: { items: [...items, ...add] as Prisma.InputJsonValue } });
     const r = await runtimes.get(u.id);
     if (r.engine.settings.fallback.playlistId === id) await r.loadFallback();
-    return { playlist: updated, added: add.length, skipped: fresh.length - add.length };
+    return { playlist: updated, added: add.length, skipped: fresh.length - add.length, left: unknown.length - fresh.length, songOnly };
   });
   app.delete('/api/playlists/:id', async req => {
     const u = requireUser(req);

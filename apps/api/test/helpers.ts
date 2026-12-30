@@ -12,7 +12,7 @@ export const fakeResolver: Resolver = {
   search: async q => ({ videoId: `s${q.replace(/\W/g, '').padEnd(10, '0').slice(0, 10)}` }),
   videos: async ids => new Map(ids.map(id => [id, id === 'vid66666666' ? null : ({ title: `Song ${id}`, durationSec: 180 } as VideoInfo)])),
   spotifyTitle: async () => 'x',
-  playlist: async () => ['pl000000001', 'pl000000002'],
+  playlist: async (id, max) => (id.startsWith('RD') ? [] : id.startsWith('PLbig') ? Array.from({ length: 600 }, (_, i) => `big${String(i).padStart(8, '0')}`) : ['pl000000001', 'pl000000002']).slice(0, max),
   lyrics: async () => null,
 };
 

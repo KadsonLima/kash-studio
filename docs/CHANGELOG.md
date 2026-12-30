@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+- Transições: nova página para criar a animação de troca de cena do OBS (Stinger). 16 modelos e 16 formatos, com cores, camadas, fundo, logo, texto, partículas, estampa, som e tempo ajustáveis. O navegador gera um WebM (VP9 com transparência e som) e mostra o ponto de transição. Até 20 transições salvas.
+- Playlists: um link com música e playlist juntas (`watch?v=…&list=…`) agora traz a playlist inteira, e a página diz quantas músicas entraram e quantas ficaram de fora.
+- Meus arquivos: aceita sons curtos (WAV de até 10 segundos, convertidos pelo navegador).
+
 ## 0.7.0
 - Letra sincronizada: vale para qualquer música (antes, só para vídeos com "lyric" ou "letra" no título), usa o canal do vídeo para achar o artista e prefere o tempo do próprio clipe. Sem uma letra confiável, não mostra nada.
 - Corrigido um erro raro ao abrir uma página de widget duas vezes ao mesmo tempo na primeira visita.

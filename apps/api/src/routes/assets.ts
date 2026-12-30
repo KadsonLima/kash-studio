@@ -17,8 +17,12 @@ export function sniffImage(b: Buffer): { mime: string; ext: string } | null {
   return null;
 }
 
+/** plain 16-bit WAV, the one sound format the site stores (the browser converts what the user picks) */
+export const isWav = (b: Buffer) => b.length > 44 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 16).toString('latin1') === 'WAVEfmt ' && b.readUInt16LE(20) === 1 && b.readUInt16LE(34) === 16;
+const MAX_SOUND = 2 * 1024 * 1024;  // 10 seconds in stereo
+
 const MAX_SIDE = 4096;
-export const CATEGORIES = ['geral', 'avatar', 'logo', 'moldura', 'fundo', 'decoracao', 'controle', 'teclas'] as const;
+export const CATEGORIES = ['geral', 'avatar', 'logo', 'moldura', 'fundo', 'decoracao', 'controle', 'teclas', 'som'] as const;
 
 export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
   const root = resolve(env.STORAGE_DIR);
@@ -39,17 +43,18 @@ export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
     if (!file) throw new HttpError(400, 'envie um arquivo');
     const buf = await file.toBuffer().catch(() => { throw new HttpError(413, `arquivo maior que ${env.MAX_UPLOAD_MB} MB`); });
     if (file.file.truncated) throw new HttpError(413, `arquivo maior que ${env.MAX_UPLOAD_MB} MB`);
-    const kind = sniffImage(buf);
+    const sound = isWav(buf), kind = sound ? { mime: 'audio/wav', ext: 'wav' } : sniffImage(buf);
+    if (sound && buf.length > MAX_SOUND) throw new HttpError(413, 'o som pode ter no máximo 10 segundos');
     if (!kind) throw new HttpError(415, 'formato não aceito: use PNG, GIF, JPEG ou WebP');
-    let dim: { width?: number; height?: number };
-    try { dim = imageSize(buf); } catch { throw new HttpError(415, 'imagem corrompida'); }
-    if (!dim.width || !dim.height || dim.width > MAX_SIDE || dim.height > MAX_SIDE) throw new HttpError(400, `dimensões máximas ${MAX_SIDE}×${MAX_SIDE}`);
+    let dim: { width?: number; height?: number } = { width: 0, height: 0 };
+    if (!sound) try { dim = imageSize(buf); } catch { throw new HttpError(415, 'imagem corrompida'); }
+    if (!sound && (!dim.width || !dim.height || dim.width > MAX_SIDE || dim.height > MAX_SIDE)) throw new HttpError(400, `dimensões máximas ${MAX_SIDE}×${MAX_SIDE}`);
     const used = (await db.asset.aggregate({ where: { userId: u.id }, _sum: { size: true } }))._sum.size ?? 0;
     if (used + buf.length > limitsFor(u).storageMb * 1024 * 1024) throw new HttpError(413, 'seu espaço de armazenamento acabou');
     const fields = file.fields as Record<string, { value?: unknown } | undefined>;
     const name = String(fields.name?.value ?? file.filename).replace(/[^\p{L}\p{N} ._-]/gu, '').slice(0, 80) || 'imagem';
-    const category = CATEGORIES.includes(fields.category?.value as never) ? String(fields.category!.value) : 'geral';
-    const asset = await db.asset.create({ data: { userId: u.id, name, category, mime: kind.mime, size: buf.length, width: dim.width, height: dim.height, storageKey: '' } });
+    const asked = CATEGORIES.find(c => c === fields.category?.value) ?? 'geral', category = sound ? 'som' : asked === 'som' ? 'geral' : asked;
+    const asset = await db.asset.create({ data: { userId: u.id, name, category, mime: kind.mime, size: buf.length, width: dim.width!, height: dim.height!, storageKey: '' } });
     const key = `${u.id}/${asset.id}.${kind.ext}`;
     await mkdir(join(root, u.id), { recursive: true });
     await writeFile(path(key), buf);
@@ -75,7 +80,7 @@ export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
       db.savedDesign.findMany({ where: { userId: u.id }, select: { name: true, data: true } }),
     ]);
     const uses = (d: unknown) => JSON.stringify(d).includes(id);
-    if (w.some(x => uses(x.draft) || uses(x.published))) throw new HttpError(409, 'essa imagem está em uso na sua live: troque no editor ou nas páginas Controle ou Teclas e publique antes de apagar');
+    if (w.some(x => uses(x.draft) || uses(x.published))) throw new HttpError(409, 'esse arquivo está em uso: troque no editor ou nas páginas Controle, Teclas ou Transições antes de apagar');
     const inSaved = saved.find(d => uses(d.data));
     if (inSaved) throw new HttpError(409, `essa imagem está na personalização salva "${inSaved.name}"`);
     await db.asset.delete({ where: { id } });
@@ -83,7 +88,7 @@ export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
     return { ok: true };
   });
 
-  // public by unguessable id: OBS loads these without a session. Served as plain images only.
+  // public by unguessable id: OBS loads these without a session. Served as plain images or sound only.
   app.get('/media/:id', async (req, reply) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const a = await db.asset.findUnique({ where: { id } });

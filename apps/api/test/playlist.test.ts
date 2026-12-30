@@ -1,0 +1,30 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { login, setup, type Ctx } from './helpers.ts';
+
+let t: Ctx;
+beforeAll(async () => { t = await setup(); });
+afterAll(async () => { await t.app.close(); });
+
+it('a link with a song and its playlist brings the whole playlist', async () => {
+  const a = await login(t, 'gamer');
+  const add = async (url: string) => {
+    const { id } = (await a.post('/api/playlists', { name: 'x' })).body, r = await a.post(`/api/playlists/${id}/import`, { url });
+    return { status: r.status, added: r.body.added, left: r.body.left, songOnly: r.body.songOnly, ids: (r.body.playlist?.items ?? []).map((i: { videoId: string }) => i.videoId) };
+  };
+  const both = ['pl000000001', 'pl000000002'];
+  expect(await add('https://www.youtube.com/watch?v=pl000000001&list=PL1234567890&index=1')).toMatchObject({ added: 2, songOnly: false, ids: both });
+  expect((await add('https://youtu.be/pl000000001?list=PL1234567890')).ids).toEqual(both);
+  expect((await add('https://www.youtube.com/playlist?list=PL1234567890')).ids).toEqual(both);
+  expect((await add('https://youtu.be/vid00000001')).ids).toEqual(['vid00000001']);
+  expect(await add('https://www.youtube.com/watch?v=vid00000001&list=RDvid00000001')).toMatchObject({ added: 1, songOnly: true, ids: ['vid00000001'] });
+  expect((await add('https://www.youtube.com/playlist?list=RD1234567890')).status).toBe(400);
+  expect(await add('https://www.youtube.com/watch?v=big00000000&list=PLbig1234567')).toMatchObject({ added: 500, left: 100 });
+});
+
+it('adding again completes a playlist without repeating songs', async () => {
+  const a = await login(t, 'gamer'), { id } = (await a.post('/api/playlists', { name: 'y' })).body;
+  await a.post(`/api/playlists/${id}/import`, { url: 'https://youtu.be/pl000000001' });
+  const r = await a.post(`/api/playlists/${id}/import`, { url: 'https://www.youtube.com/watch?v=pl000000001&list=PL1234567890' });
+  expect(r.body).toMatchObject({ added: 1, skipped: 0, left: 0 });
+  expect(r.body.playlist.items).toHaveLength(2);
+});

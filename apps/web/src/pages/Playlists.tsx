@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ListVideo, Plus, Trash2, ArrowUp, ArrowDown, Link2 } from 'lucide-react';
 import type { MusicSettings } from '@kash/contracts';
 import { api } from '../lib/api.ts';
-import { Button, Card, Empty, Input, PageHeader, Pill, Toggle, useAction } from '../shell/ui.tsx';
+import { Button, Card, Empty, Input, PageHeader, Pill, Toggle, useAction, useToast } from '../shell/ui.tsx';
 
 interface Item { videoId: string; title: string }
 interface Playlist { id: string; name: string; items: Item[] }
@@ -49,13 +49,25 @@ export default function Playlists() {
 
 function Editor({ p, onChange }: { p: Playlist; onChange: () => void }) {
   const { run, busy } = useAction();
+  const toast = useToast();
   const [url, setUrl] = useState('');
+  const add = () => run('imp', async () => {
+    const r = await api<{ added: number; skipped: number; left: number; songOnly: boolean }>(`/api/playlists/${p.id}/import`, { body: { url } });
+    setUrl(''); onChange();
+    const songs = (n: number) => (n === 1 ? '1 música' : `${n} músicas`);
+    toast('ok', [
+      r.added ? `${songs(r.added)} na playlist.` : 'Nada novo: essas músicas já estavam na playlist ou não podem tocar aqui.',
+      r.added && r.skipped && `${songs(r.skipped)} ficaram de fora porque o YouTube não deixa tocar aqui.`,
+      r.left && `${songs(r.left)} não couberam: o limite é 500 por playlist.`,
+      r.songOnly && 'O YouTube não deixa ler essa lista (é privada ou um mix automático), então entrou só a música do link.',
+    ].filter(Boolean).join(' '));
+  });
   const save = (items: Item[]) => run('save', () => api(`/api/playlists/${p.id}`, { method: 'PUT', body: { name: p.name, items } }).then(onChange));
   const move = (i: number, d: number) => { const it = [...p.items]; [it[i], it[i + d]] = [it[i + d], it[i]]; void save(it); };
   return <>
-    <form className="mb-3 flex gap-2" onSubmit={e => { e.preventDefault(); if (url.trim()) void run('imp', async () => { const r = await api(`/api/playlists/${p.id}/import`, { body: { url } }); setUrl(''); onChange(); return r; }).then(r => r && r.skipped ? alert(`${r.added} adicionadas, ${r.skipped} ignoradas (bloqueadas para embed ou indisponíveis).`) : undefined); }}>
+    <form className="mb-3 flex gap-2" onSubmit={e => { e.preventDefault(); if (url.trim()) void add(); }}>
       <Input value={url} onChange={e => setUrl(e.target.value)} placeholder="Link de um vídeo ou de uma playlist do YouTube" aria-label="Adicionar por link" />
-      <Button busy={busy === 'imp'}><Link2 size={15} />Adicionar</Button>
+      <Button busy={busy === 'imp'}><Link2 size={15} />{busy === 'imp' ? 'Adicionando…' : 'Adicionar'}</Button>
     </form>
     {!p.items.length ? <p className="text-sm text-mute">Vazia por enquanto.</p> : <ol className="max-h-96 divide-y divide-line overflow-y-auto">
       {p.items.map((it, i) => <li key={it.videoId} className="flex items-center gap-3 py-1.5 text-sm">

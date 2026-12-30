@@ -24,3 +24,9 @@
 | Widget aparece, mas sem som | "Controlar áudio pelo OBS" ligado e a fonte mutada no mixer, ou outra fonte do widget é a que toca |
 | Vídeo "indisponível" e a música pula | O dono do vídeo bloqueou a incorporação. O Kash pula e avisa no chat |
 | Nada muda ao publicar | Fonte com cache antigo: clique em "Atualizar cache da página atual" nas propriedades da fonte |
+
+## Transição de cena (Stinger)
+O OBS não aceita link em transição, só arquivo de vídeo. A página **Transições** gera esse arquivo no navegador.
+1. Em `/transitions`, monte a animação e clique em **Baixar para o OBS**. Precisa de Chrome ou Edge no computador (WebCodecs com VP9).
+2. No OBS: **Transições de cena → + → Stinger**, escolha o arquivo e deixe **Tipo de ponto de transição** em **Tempo**.
+3. Em **Ponto de transição**, use o valor mostrado na página (sempre a metade da duração, quando a tela está toda coberta).
