@@ -449,3 +449,19 @@ describe('chat replies', () => {
     expect(replies).toEqual(['🗳️ @FULANO votou para pular (1/3)', '⏸️ @MODDY pausou a música', '▶️ @MODDY continuou a música']);
   });
 });
+
+it('a pause that belongs to the song that just left does not pause the new one', async () => {
+  const e = make();
+  await e.handleChat(mod, `!musica https://youtu.be/${vid(1)}`);
+  await e.handleChat(mod, `!musica https://youtu.be/${vid(2)}`);
+  await e.playerStarted(e.publicState().playId, 180, '');
+  e.next('skipped');
+  const id = e.publicState().playId;
+  e.playerPaused(id, true);
+  expect(e.publicState().paused).toBe(false);
+  await e.playerStarted(id, 180, '');
+  e.playerPaused(id, true);
+  expect(e.publicState().paused).toBe(true);
+  e.playerPaused(id, false);
+  expect(e.publicState().paused).toBe(false);
+});

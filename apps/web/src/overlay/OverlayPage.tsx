@@ -28,6 +28,8 @@ function loadYouTube(): Promise<any> {
 const PAGE_ID = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10)).join('').padEnd(12, '0');
 // a video that should be playing but does not move: load it again (once) before the server gives up on it
 const RELOAD_MS = 45_000;
+// YouTube pauses for a moment when it changes songs or jumps to another point: only a pause that lasts counts
+const SETTLE_MS = 1200;
 
 /**
  * OBS browser source. Shows the published design; the first connected overlay of a channel hosts the
@@ -94,7 +96,7 @@ export default function OverlayPage() {
   // (another overlay takes over, the layout changes) it is destroyed, so coming back builds a working one
   useEffect(() => {
     if (role !== 'player' || !host) return;
-    let cancelled = false;
+    let cancelled = false, settle: number | undefined;
     void loadYouTube().then(YT => {
       if (cancelled) return;
       const el = document.createElement('div');
@@ -108,6 +110,7 @@ export default function OverlayPage() {
           onStateChange: (e: any) => {
             if (cancelled) return;
             const p = player.current, id = loaded.current.playId;
+            clearTimeout(settle);
             if (e.data === YT.PlayerState.ENDED) return send({ type: 'ended', playId: id });
             if (e.data === YT.PlayerState.PLAYING && !loaded.current.started) {
               loaded.current.started = true;
@@ -115,16 +118,18 @@ export default function OverlayPage() {
               send({ type: 'started', playId: id, duration: p.getDuration() || 0, title: p.getVideoData?.().title ?? '' });
               if (stateRef.current?.paused) return;
             }
-            if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.PLAYING) {
-              const paused = e.data === YT.PlayerState.PAUSED;
-              if (stateRef.current && paused !== stateRef.current.paused) send({ type: 'paused', playId: id, paused });
-            }
+            if (e.data === YT.PlayerState.PLAYING && stateRef.current?.paused) send({ type: 'paused', playId: id, paused: false });
+            if (e.data === YT.PlayerState.PAUSED) settle = window.setTimeout(() => {
+              const s = stateRef.current;
+              if (cancelled || !s?.current || s.paused || s.playId !== id || loaded.current.playId !== id || p.getPlayerState?.() !== YT.PlayerState.PAUSED) return;
+              if (loaded.current.started) send({ type: 'paused', playId: id, paused: true }); else p.playVideo();
+            }, SETTLE_MS);
           },
           onError: (e: any) => !cancelled && send({ type: 'error', playId: loaded.current.playId, code: Number(e.data) || 0 }),
         },
       });
     });
-    return () => { cancelled = true; player.current?.destroy?.(); player.current = null; host.replaceChildren(); };
+    return () => { cancelled = true; clearTimeout(settle); player.current?.destroy?.(); player.current = null; host.replaceChildren(); };
   }, [role, host]);
 
   // apply server state to the player: load on new playId, pause/resume, volume

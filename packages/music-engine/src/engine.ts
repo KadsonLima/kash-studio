@@ -76,6 +76,7 @@ export class MusicEngine {
   private fallback: FallbackItem[] = [];
   private beat = { position: -1, at: 0 };
   private stuckInRow = 0;
+  private startedFor = -1;     // last playId the player said it was playing
   private noticeSeq = 0;
   playerConnected = false;
   private readonly channel: string;
@@ -91,6 +92,7 @@ export class MusicEngine {
     this.now = o.now ?? Date.now;
     this.s = o.snapshot ? structuredClone(o.snapshot) : emptySnapshot();
     this.beat.at = this.now();
+    if (this.s.current) this.startedFor = this.s.playId;  // restarted mid-song: that one was already playing
   }
 
   snapshot(): Snapshot { return structuredClone(this.s); }
@@ -467,6 +469,7 @@ export class MusicEngine {
   async playerStarted(playId: number, duration: number, title: string) {
     const cur = this.s.current;
     if (playId !== this.s.playId || !cur) return;
+    this.startedFor = playId;
     if (!cur.title && title) cur.title = title.slice(0, 300);
     if (duration) cur.durationSec = Math.round(duration);
     const r = this.settings.rules;
@@ -529,7 +532,8 @@ export class MusicEngine {
     else this.say('error', '⚠️ Esse vídeo não deixa tocar fora do YouTube, pulando');
     this.next('failed');
   }
-  playerPaused(playId: number, paused: boolean) { if (playId === this.s.playId) this.setPaused(paused); }
+  /** changing songs makes YouTube pause the old one, and that can arrive tagged as the new one: only a song that started can be paused */
+  playerPaused(playId: number, paused: boolean) { if (playId === this.s.playId && (!paused || this.startedFor === playId)) this.setPaused(paused); }
 
   setPlayerConnected(on: boolean) { if (this.playerConnected !== on) { this.playerConnected = on; this.beat.at = this.now(); this.changed(); } }
 

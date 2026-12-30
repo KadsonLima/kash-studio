@@ -9,12 +9,13 @@ import { api } from '../lib/api.ts';
 import { useLive } from '../lib/session.tsx';
 import { Button, Card, Empty, Input, PageHeader, Pill, useAction } from '../shell/ui.tsx';
 import { LyricsCard } from '../shell/LyricsCard.tsx';
-import { NowPlaying, SOURCE_LABEL, useControl } from '../shell/music.tsx';
+import { NowPlaying, SOURCE_LABEL, useBlock, useControl, type Block } from '../shell/music.tsx';
 
 export default function Queue() {
   const live = useLive();
   const { run, busy } = useAction();
   const { control } = useControl();
+  const block = useBlock();
   const [text, setText] = useState('');
   const [q, setQ] = useState('');
   const [tab, setTab] = useState<'queue' | 'history'>('queue');
@@ -37,7 +38,8 @@ export default function Queue() {
     <PageHeader title="Fila e player" sub="Controle o que toca, mude a ordem e responda ao chat. Tudo aparece no OBS na hora." />
     <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
       <div className="min-w-0 space-y-6">
-        <NowPlaying />
+        <NowPlaying block={block} />
+        <Recent block={block} />
         <form className="flex gap-2" onSubmit={e => { e.preventDefault(); if (text.trim()) void run('add', () => set(api('/api/music/request', { body: { text } })).then(() => setText(''))); }}>
           <Input value={text} onChange={e => setText(e.target.value)} placeholder="Nome da música ou link do YouTube, Spotify ou playlist" aria-label="Adicionar música" />
           <Button variant="primary" busy={busy === 'add'}><Plus size={16} />Adicionar</Button>
@@ -54,13 +56,13 @@ export default function Queue() {
           </>}
         </div>
 
-        {tab === 'history' ? <History /> : !queue.length ? <Empty icon={<ListMusic size={28} />} title="A fila está vazia">Quando alguém mandar {live.state?.commandNames.request ?? '!musica'} no chat, o pedido aparece aqui.</Empty> :
+        {tab === 'history' ? <History block={block} /> : !queue.length ? <Empty icon={<ListMusic size={28} />} title="A fila está vazia">Quando alguém mandar {live.state?.commandNames.request ?? '!musica'} no chat, o pedido aparece aqui.</Empty> :
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
             <SortableContext items={filtered.map(t => t.key)} strategy={verticalListSortingStrategy}>
               <ol className="space-y-2">
                 {filtered.map(t => <Row key={t.key} t={t} index={queue.indexOf(t)} draggable={!q}
                   onTop={() => act(t, 'top')} onPlay={() => act(t, 'play')} onRemove={() => act(t, 'remove')}
-                  onBlock={() => confirm('Bloquear esta música? Ela sai da fila e não poderá ser pedida de novo.') && run('block', () => set(api('/api/music/block', { body: { videoId: t.videoId } })), 'Música bloqueada')} />)}
+                  onBlock={() => block.set({ videoId: t.videoId, title: t.title }, true)} />)}
               </ol>
             </SortableContext>
           </DndContext>}
@@ -90,9 +92,35 @@ function Row({ t, index, draggable, onTop, onPlay, onRemove, onBlock }: { t: Pub
   </li>;
 }
 
-function History() {
-  const [rows, setRows] = useState<{ id: string; at: string; videoId: string; title: string | null; name: string | null; source: string }[] | null>(null);
-  useEffect(() => { void api('/api/music/history?limit=100').then(setRows); }, []);
+interface Played { id: string; at: string; videoId: string; title: string | null; name: string | null; source: string }
+/** what played lately, refreshed at each new song */
+function usePlayed(limit: number): Played[] | null {
+  const playId = useLive().state?.playId;
+  const [rows, setRows] = useState<Played[] | null>(null);
+  useEffect(() => { let on = true; void api<Played[]>(`/api/music/history?limit=${limit}`).then(r => { if (on) setRows(r); }).catch(() => {}); return () => { on = false; }; }, [limit, playId]);
+  return rows;
+}
+function BlockButton({ song, block }: { song: Played; block: Block }) {
+  const on = block.blocked.has(song.videoId), title = song.title || song.videoId;
+  return <Button size="sm" variant={on ? 'quiet' : 'danger'} disabled={block.busy} aria-label={`${on ? 'Desbloquear' : 'Bloquear'} ${title}`} onClick={() => block.set({ videoId: song.videoId, title }, !on)}>{!on && <Ban size={14} />}{on ? 'Desbloquear' : 'Bloquear'}</Button>;
+}
+
+/** the songs that just passed, for when it ends before there is time to block it */
+function Recent({ block }: { block: Block }) {
+  const live = useLive(), rows = usePlayed(20), now = live.state?.current?.videoId;
+  const songs = [...new Map((rows ?? []).filter(r => r.videoId !== now).reverse().map(r => [r.videoId, r])).values()].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4);
+  if (!songs.length) return null;
+  return <Card title="Acabaram de tocar">
+    <ul className="divide-y divide-line">{songs.map(r => <li key={r.id} className="flex items-center gap-3 py-2 text-sm">
+      <img src={`https://i.ytimg.com/vi/${r.videoId}/default.jpg`} alt="" className="h-9 w-12 shrink-0 rounded object-cover" loading="lazy" />
+      <span className="min-w-0 flex-1"><span className="block truncate font-medium">{r.title || r.videoId}</span><span className="block truncate text-xs text-mute">{r.name ? `@${r.name}` : SOURCE_LABEL[r.source] ?? ''}</span></span>
+      <BlockButton song={r} block={block} />
+    </li>)}</ul>
+  </Card>;
+}
+
+function History({ block }: { block: Block }) {
+  const rows = usePlayed(100);
   if (!rows) return null;
   if (!rows.length) return <Empty icon={<ListMusic size={28} />} title="Nada tocou ainda" />;
   return <ol className="divide-y divide-line rounded-xl border border-line bg-card">
@@ -100,6 +128,7 @@ function History() {
       <span className="w-24 shrink-0 text-xs text-mute">{new Date(r.at).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
       <a className="min-w-0 flex-1 truncate hover:underline" href={`https://youtu.be/${r.videoId}`} target="_blank" rel="noreferrer">{r.title || r.videoId}</a>
       <span className="shrink-0 text-xs text-mute">{r.name ? `@${r.name}` : SOURCE_LABEL[r.source] ?? ''}</span>
+      <BlockButton song={r} block={block} />
     </li>)}
   </ol>;
 }

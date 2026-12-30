@@ -70,13 +70,14 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     return r.state();
   });
 
-  // block a song: add to the blocklist and drop every queued copy
+  // block a song: add to the blocklist, drop every queued copy and skip it if it is playing. blocked: false undoes it
   app.post('/api/music/block', async req => {
-    const { videoId } = z.object({ videoId: z.string().regex(/^[\w-]{11}$/) }).parse(req.body);
+    const { videoId, blocked } = z.object({ videoId: z.string().regex(/^[\w-]{11}$/), blocked: z.boolean().default(true) }).parse(req.body);
     const r = await rt(req);
     const s = structuredClone(r.engine.settings);
-    if (!s.rules.blockedVideos.includes(videoId)) s.rules.blockedVideos.push(videoId);
+    s.rules.blockedVideos = [...s.rules.blockedVideos.filter(v => v !== videoId), ...(blocked ? [videoId] : [])].slice(-500);
     await r.saveSettings(s);
+    if (!blocked) return r.state();
     for (const t of r.state().queue.filter(t => t.videoId === videoId)) r.engine.remove(t.key);
     if (r.state().current?.videoId === videoId) r.engine.skip();
     return r.state();

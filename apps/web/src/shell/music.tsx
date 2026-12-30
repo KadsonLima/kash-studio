@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, Copy, Check, Radio } from 'lucide-react';
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, Copy, Check, Radio, Ban } from 'lucide-react';
 import { Youtube } from './brand.tsx';
 import type { Notice, PublicState, WidgetDesign } from '@kash/contracts';
 import { WidgetCanvas, type Progress } from '../widget/Renderer.tsx';
@@ -33,8 +33,25 @@ export function useControl() {
   return { control, busy };
 }
 
+/** songs nobody can request again. One click, no question: during a live there is no time, and it can be undone */
+export function useBlock() {
+  const live = useLive();
+  const { run, busy } = useAction();
+  const [blocked, setBlocked] = useState<ReadonlySet<string>>(new Set());
+  const [last, setLast] = useState<{ videoId: string; title: string } | null>(null);
+  useEffect(() => { void api('/api/music/settings').then(s => setBlocked(new Set(s.rules.blockedVideos))).catch(() => {}); }, []);
+  const set = (song: { videoId: string; title: string }, on: boolean) => run('block', async () => {
+    live.setState(await api('/api/music/block', { body: { videoId: song.videoId, blocked: on } }));
+    setBlocked(b => { const n = new Set(b); if (on) n.add(song.videoId); else n.delete(song.videoId); return n; });
+    setLast(on ? song : null);
+  });
+  return { blocked, last, set, busy: busy === 'block' };
+}
+export type Block = ReturnType<typeof useBlock>;
+
 /** "on air" monitor: the current track with transport controls. Used on the dashboard and the queue page. */
-export function NowPlaying() {
+export function NowPlaying({ block: shared }: { block?: Block }) {
+  const own = useBlock(), block = shared ?? own;
   const { state, progress } = useLive();
   const { control, busy } = useControl();
   const [vol, setVol] = useState<number | null>(null);
@@ -64,12 +81,14 @@ export function NowPlaying() {
         </div>
       </div>
     </div>
+    {block.last && <div role="status" className="flex items-center gap-3 border-t border-line px-4 py-2 text-sm"><Ban size={15} className="shrink-0 text-live" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">Bloqueada: {block.last.title || block.last.videoId}</span><Button size="sm" variant="quiet" disabled={block.busy} onClick={() => block.set(block.last!, false)}>Desfazer</Button></div>}
     <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
       <Button size="icon" variant="quiet" onClick={() => control('back')} disabled={busy === 'back'} aria-label="Voltar música" title="Voltar"><SkipBack size={18} /></Button>
       {state.paused || !cur
         ? <Button size="icon" variant="primary" onClick={() => control('resume')} disabled={!cur} aria-label="Continuar" title="Continuar"><Play size={18} /></Button>
         : <Button size="icon" variant="primary" onClick={() => control('pause')} aria-label="Pausar" title="Pausar"><Pause size={18} /></Button>}
       <Button size="icon" variant="quiet" onClick={() => control('skip')} disabled={!cur || busy === 'skip'} aria-label="Pular música" title="Pular"><SkipForward size={18} /></Button>
+      <Button size="sm" variant="danger" onClick={() => cur && block.set({ videoId: cur.videoId, title: cur.title }, true)} disabled={!cur || block.busy} title="Pula agora e não deixa pedir de novo"><Ban size={15} />Bloquear</Button>
       <div className="ml-2 flex min-w-40 flex-1 items-center gap-2 sm:max-w-60">
         <button onClick={() => control('volume', volume ? 0 : 50)} className="text-mute hover:text-ink" aria-label={volume ? 'Silenciar' : 'Ativar som'}>{volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
         <input type="range" min={0} max={100} value={volume} aria-label="Volume" className="w-full accent-[#9146FF]"

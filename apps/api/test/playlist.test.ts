@@ -28,3 +28,18 @@ it('adding again completes a playlist without repeating songs', async () => {
   expect(r.body).toMatchObject({ added: 1, skipped: 0, left: 0 });
   expect(r.body.playlist.items).toHaveLength(2);
 });
+
+it('blocks the song that is playing: skips it, refuses it, and can undo', async () => {
+  const a = await login(t, 'dono');
+  const add = (id: string) => a.post('/api/music/request', { text: `https://youtu.be/${id}` });
+  const rules = async () => (await a.get('/api/music/settings')).body.rules.blockedVideos;
+  await add('aaaaaaaaaaa'); await add('bbbbbbbbbbb');
+  const after = await a.post('/api/music/block', { videoId: 'aaaaaaaaaaa' });
+  expect(after.body.current.videoId).toBe('bbbbbbbbbbb');
+  await add('aaaaaaaaaaa');
+  expect((await a.get('/api/music/state')).body.queue).toEqual([]);
+  expect((await a.post('/api/music/block', { videoId: 'aaaaaaaaaaa', blocked: false })).body.current.videoId).toBe('bbbbbbbbbbb');
+  expect(await rules()).toEqual([]);
+  await add('aaaaaaaaaaa');
+  expect((await a.get('/api/music/state')).body.queue).toHaveLength(1);
+});

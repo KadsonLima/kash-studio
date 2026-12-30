@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1
+- Corrigido: pular músicas podia deixar a próxima pausada. O YouTube avisa a pausa da música antiga já com a nova carregada; agora só conta a pausa de uma música que começou, e que dura. Vale também para widgets já abertos no OBS.
+- Fila e player: botão para bloquear a música que está tocando, e uma lista das últimas que tocaram com o mesmo botão. Um clique, com opção de desfazer.
+
 ## 0.8.0
 - Transições: nova página para criar a animação de troca de cena do OBS (Stinger). 16 modelos e 16 formatos, com cores, camadas, fundo, logo, texto, partículas, estampa, som e tempo ajustáveis. O navegador gera um WebM (VP9 com transparência e som) e mostra o ponto de transição. Até 20 transições salvas.
 - Playlists: um link com música e playlist juntas (`watch?v=…&list=…`) agora traz a playlist inteira, e a página diz quantas músicas entraram e quantas ficaram de fora.
