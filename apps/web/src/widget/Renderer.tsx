@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveColor, type Notice, type PublicState, type WidgetComponent, type WidgetDesign } from '@kash/contracts';
 import { mmss } from '../lib/api.ts';
+import { currentLine } from './lyrics.ts';
 import { splitTitle, tidyTitle } from './title.ts';
 
 // One renderer for the editor canvas, the theme gallery, the landing demo and the OBS overlay.
@@ -138,7 +139,7 @@ function Content({ c, ctx }: { c: WidgetComponent; ctx: RenderCtx }) {
     case 'lyrics': {
       const lines = s.lyrics;
       if (!lines?.length) return ctx.editor ? <div style={{ opacity: .5 }}>♪ letra sincronizada ♪</div> : null;
-      const i = lines.findLastIndex(([t]) => t <= progress.position);
+      const i = currentLine(lines, progress.position, s.lyricsOffset);
       return <div>
         <div className="kw-clamp" style={clamp(1)}>{lines[i]?.[1] || '♪'}</div>
         {c.props.showNext && <div className="kw-clamp" style={{ ...clamp(1), fontSize: '0.68em', opacity: .6, fontWeight: 500 }}>{lines[i + 1]?.[1] ?? ''}</div>}

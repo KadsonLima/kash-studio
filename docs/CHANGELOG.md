@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+- Letra sincronizada: vale para qualquer música (antes, só para vídeos com "lyric" ou "letra" no título), usa o canal do vídeo para achar o artista e prefere o tempo do próprio clipe. Sem uma letra confiável, não mostra nada.
+- Corrigido um erro raro ao abrir uma página de widget duas vezes ao mesmo tempo na primeira visita.
+- Fila e player: cartão da letra, com a chave, o que foi encontrado e o ajuste de tempo, salvo por vídeo.
+
 ## 0.6.0
 - Respostas no chat: dizem quem adicionou qual música e a posição na fila; votar, pausar e continuar também respondem. A opção de ligar e desligar aparece em Comandos, e o simulador mostra o que foi (ou não) enviado e por quê.
 

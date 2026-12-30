@@ -32,8 +32,9 @@ function screenWidget<C extends { art: { asset: string } | null }>(app: FastifyI
     const w = await db.widget.findUnique({ where });
     if (w) return w;
     const token = randomToken(), config = json(initial);
-    // upsert: two tabs opening the page for the first time must not collide
-    return db.widget.upsert({ where, update: {}, create: { userId, type, draft: config, published: config, publishedAt: new Date(), tokenHash: sha256(token), tokenEnc: encrypt(token, env.ENCRYPTION_KEY) } });
+    // two tabs opening the page for the first time: the second one keeps what the first created (an upsert here can still collide)
+    await db.widget.createMany({ skipDuplicates: true, data: { userId, type, draft: config, published: config, publishedAt: new Date(), tokenHash: sha256(token), tokenEnc: encrypt(token, env.ENCRYPTION_KEY) } });
+    return db.widget.findUniqueOrThrow({ where });
   }
 
   app.get(`/api/${type}`, async req => {

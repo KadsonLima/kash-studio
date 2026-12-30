@@ -194,12 +194,35 @@ describe('player reports', () => {
     expect(lastNotice().text).toMatch(/Passa de 10 min/);
   });
 
-  it('loads lyrics only for lyric videos when enabled', async () => {
-    const e = make({ lyricsEnabled: true }, fakeResolver({ videos: async ids => new Map(ids.map(id => [id, { title: 'Artista - Música (Lyric Video)' }])) }));
+  it('loads lyrics for any song, also when turned on mid-song, once per track', async () => {
+    let asked = 0;
+    const e = make({}, fakeResolver({ lyrics: async () => { asked++; return [[1, 'oi']]; } }));
     await e.handleChat(viewer, `!musica ${link(1)}`);
-    await e.playerStarted(e.publicState().playId, 200, '');
-    expect(e.publicState().lyrics).toEqual([[1, 'oi']]);
+    await e.playerStarted(1, 200, 'x');
+    expect(asked).toBe(0);
+    expect(e.publicState().lyricsStatus).toBe('off');
+    e.updateSettings({ ...e.settings, lyricsEnabled: true });
+    expect(e.publicState().lyricsStatus).toBe('searching');
+    e.playerProgress(1, 5); e.playerProgress(1, 6);
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    expect(asked).toBe(1);
+    expect(e.publicState()).toMatchObject({ lyrics: [[1, 'oi']], lyricsStatus: 'found' });
+    e.updateSettings({ ...e.settings, lyricsEnabled: false });
+    expect(e.publicState().lyrics).toBeNull();
   });
+  it('remembers the lyric adjustment of each video', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(viewer, `!musica ${link(2)}`);
+    e.setLyricsOffset(-1.5);
+    e.skip();
+    expect(e.publicState().lyricsOffset).toBe(0);
+    e.back();
+    expect(e.publicState().lyricsOffset).toBe(-1.5);
+    e.setLyricsOffset(0);
+    expect(e.snapshot().lyricsOffsets).toEqual({});
+  });
+
 
   it('back returns to the previous track and requeues the current one', async () => {
     const e = make();

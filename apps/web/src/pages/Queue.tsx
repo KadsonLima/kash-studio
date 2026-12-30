@@ -8,6 +8,7 @@ import { ROLES, ROLE_LABEL, type PublicTrack, type Role } from '@kash/contracts'
 import { api } from '../lib/api.ts';
 import { useLive } from '../lib/session.tsx';
 import { Button, Card, Empty, Input, PageHeader, Pill, useAction } from '../shell/ui.tsx';
+import { LyricsCard } from '../shell/LyricsCard.tsx';
 import { NowPlaying, SOURCE_LABEL, useControl } from '../shell/music.tsx';
 
 export default function Queue() {
@@ -64,7 +65,7 @@ export default function Queue() {
             </SortableContext>
           </DndContext>}
       </div>
-      <Simulator />
+      <div className="space-y-6"><LyricsCard /><Simulator /></div>
     </div>
   </>;
 }

@@ -1,4 +1,4 @@
-import { SearchFailed, SearchUnavailable, cleanTitle, parseLrc, pickLyrics, type Resolver, type VideoInfo, type LrcResult } from '@kash/music-engine';
+import { SearchFailed, SearchUnavailable, cleanTitle, pickLyrics, type Resolver, type VideoInfo, type LrcResult } from '@kash/music-engine';
 
 // Every host here is fixed; user text only ever goes into encoded query values (no SSRF surface).
 const YT = 'https://www.googleapis.com/youtube/v3';
@@ -30,6 +30,12 @@ const SEARCH_TTL_MS = 7 * 864e5, EMPTY_TTL_MS = 3600e3, SEARCH_CACHE = 1000;
 export function createResolver(apiKey: string): Resolver {
   const found = new Map<string, { videoId: string | null; until: number }>();
   const key = encodeURIComponent(apiKey);
+  const channels = new Map<string, string>();  // who published each video: often the only place the artist is named
+  const remember = (id: string, name: unknown) => {
+    if (typeof name !== 'string') return;
+    channels.set(id, name.slice(0, 100));
+    if (channels.size > 2000) channels.delete(channels.keys().next().value!);
+  };
   return {
     async search(q) {
       if (!apiKey) throw new SearchUnavailable();
@@ -61,6 +67,7 @@ export function createResolver(apiKey: string): Resolver {
             const durationSec = isoSeconds(v.contentDetails?.duration ?? '');
             // live and scheduled streams have no length (P0D)
             const live = ['live', 'upcoming'].includes(v.snippet?.liveBroadcastContent) || durationSec === 0;
+            remember(v.id, v.snippet?.channelTitle);
             out.set(v.id, ok ? { title: String(v.snippet?.title ?? '').slice(0, 300), durationSec, ...(live && { live }) } : null);
           }
         }
@@ -70,7 +77,7 @@ export function createResolver(apiKey: string): Resolver {
       await Promise.all(valid.map(async id => {
         apiUsage.oembed++;
         const { status, data } = await getJson(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent('https://www.youtube.com/watch?v=' + id)}`);
-        if (data?.title) out.set(id, { title: String(data.title).slice(0, 300) });
+        if (data?.title) { remember(id, data.author_name); out.set(id, { title: String(data.title).slice(0, 300) }); }
         else if ([401, 403, 404, 410].includes(status)) out.set(id, null);
       }));
       return out;
@@ -99,12 +106,20 @@ export function createResolver(apiKey: string): Resolver {
       return ids.slice(0, max);
     },
 
-    async lyrics(title, duration) {
-      apiUsage.lyrics++;
-      const { data } = await getJson(`https://lrclib.net/api/search?q=${encodeURIComponent(cleanTitle(title))}`);
-      if (!Array.isArray(data)) return null;
-      const lrc = pickLyrics(data as LrcResult[], duration);
-      return lrc ? parseLrc(lrc).slice(0, 400).map(([t, l]) => [t, l.slice(0, 200)] as [number, string]) : null;
+    async lyrics(title, duration, videoId) {
+      if (!channels.has(videoId)) await this.videos([videoId]);
+      const channel = channels.get(videoId) ?? '', song = cleanTitle(title);
+      // "LuisFonsiVEVO", "Djavan - Topic" → the artist's name
+      const artist = channel.replace(/VEVO$| - Topic$/i, '').replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2');
+      for (const q of new Set([song, `${artist} ${song}`.trim()])) {
+        apiUsage.lyrics++;
+        const url = `https://lrclib.net/api/search?q=${encodeURIComponent(q)}`;
+        let { status, data } = await getJson(url);
+        if (status === 0 || status >= 500) ({ data } = await getJson(url));  // slow now and then: one more try
+        const lines = Array.isArray(data) ? pickLyrics(data as LrcResult[], duration, title, channel) : null;
+        if (lines) return lines.slice(0, 400).map(([t, l]) => [t, l.slice(0, 200)] as [number, string]);
+      }
+      return null;
     },
   };
 }

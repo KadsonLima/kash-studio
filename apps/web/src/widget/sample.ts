@@ -15,7 +15,7 @@ export function sampleState(mode: 'playing' | 'paused' | 'idle' | 'fallback' = '
     queue: mode === 'idle' ? [] : SAMPLE_TRACKS.slice(1),
     requestsOpen: true, votes: { count: mode === 'playing' ? 1 : 0, needed: 3 },
     ranking: [{ name: 'LunaFPS', count: 12 }, { name: 'TiagoCraft', count: 9 }, { name: 'mel_rush', count: 4 }],
-    lyrics: [[0, 'Ay, fonsi, DY'], [4, 'Oh, oh no, oh no'], [60, '']],
+    lyrics: [[0, 'Ay, fonsi, DY'], [4, 'Oh, oh no, oh no'], [60, '']], lyricsStatus: 'found', lyricsOffset: 0,
     commandNames: { request: '!musica', skip: '!pular', remove: '!remover', votesNeeded: 3 },
     playerConnected: true,
     pauseWhenHidden: false,

@@ -12,11 +12,14 @@ export function widgetRoutes(app: FastifyInstance, ctx: AppCtx) {
   const json = (d: WidgetDesign) => d as unknown as Prisma.InputJsonValue;
 
   async function widgetOf(userId: string) {
-    const w = await db.widget.findUnique({ where: { userId_type: { userId, type: 'music' } } });
+    const where = { userId_type: { userId, type: 'music' } };
+    const w = await db.widget.findUnique({ where });
     if (w) return w;
     const token = randomToken();
     const design = json(buildPreset('classic', 'full'));
-    return db.widget.create({ data: { userId, type: 'music', draft: design, published: design, publishedAt: new Date(), tokenHash: sha256(token), tokenEnc: encrypt(token, env.ENCRYPTION_KEY) } });
+    // two tabs opening it for the first time must not collide
+    await db.widget.createMany({ skipDuplicates: true, data: { userId, type: 'music', draft: design, published: design, publishedAt: new Date(), tokenHash: sha256(token), tokenEnc: encrypt(token, env.ENCRYPTION_KEY) } });
+    return db.widget.findUniqueOrThrow({ where });
   }
 
   const overlayUrl = (tokenEnc: string) => `${env.APP_URL}/overlay/music/${decrypt(tokenEnc, env.ENCRYPTION_KEY)}`;

@@ -1,7 +1,6 @@
 import type { CommandId, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, TrackSource } from '@kash/contracts';
 import { COMMAND_IDS } from '@kash/contracts';
 import { isSpotifyCollection, looksLikeLink, spotifyTrackId, youtubePlaylistId, youtubeVideoId } from './links.ts';
-import { wantsLyrics } from './lyrics.ts';
 
 export interface VideoInfo { title: string; durationSec?: number; live?: boolean }
 /** the feature is not configured on this server */
@@ -18,7 +17,7 @@ export interface Resolver {
   spotifyTitle(trackId: string): Promise<string | null>;
   /** throws SearchUnavailable when playlists are not configured */
   playlist(listId: string, max: number): Promise<string[]>;
-  lyrics(title: string, durationSec: number): Promise<[number, string][] | null>;
+  lyrics(title: string, durationSec: number, videoId: string): Promise<[number, string][] | null>;
 }
 
 export interface FallbackItem { videoId: string; title?: string }
@@ -36,6 +35,7 @@ export interface Snapshot {
   history: Track[];
   fallbackIndex: number;
   ranking: Record<string, { name: string; count: number }>;
+  lyricsOffsets?: Record<string, number>;  // by video, so an adjusted song stays adjusted
 }
 
 export interface Effects {
@@ -70,6 +70,8 @@ export class MusicEngine {
   private s: Snapshot;
   private votes = new Set<string>();
   private lyrics: [number, string][] | null = null;
+  private lyricsFor = -1;      // playId already searched
+  private searching = false;
   private cooldowns = new Map<string, number>();
   private fallback: FallbackItem[] = [];
   private beat = { position: -1, at: 0 };
@@ -100,7 +102,9 @@ export class MusicEngine {
       queue: this.s.queue, requestsOpen: this.settings.rules.requestsOpen,
       votes: { count: this.votes.size, needed: this.settings.rules.votesToSkip },
       ranking: Object.values(this.s.ranking).sort((a, b) => b.count - a.count).slice(0, 10),
-      lyrics: this.lyrics,
+      lyrics: this.settings.lyricsEnabled ? this.lyrics : null,
+      lyricsStatus: !this.settings.lyricsEnabled ? 'off' : this.lyrics ? 'found' : this.searching || this.lyricsFor !== this.s.playId ? 'searching' : 'none',
+      lyricsOffset: (this.s.current && this.s.lyricsOffsets?.[this.s.current.videoId]) || 0,
       commandNames: { request: c.request.name, skip: c.skip.name, remove: c.remove.name, votesNeeded: this.settings.rules.votesToSkip },
       playerConnected: this.playerConnected,
       pauseWhenHidden: this.settings.pauseWhenHidden,
@@ -338,6 +342,7 @@ export class MusicEngine {
     this.s.playId++;
     this.votes.clear();
     this.lyrics = null;
+    this.searching = false;
     this.beat = { position: -1, at: this.now() };
     if (t && t.source !== 'fallback') {
       // counts when the track starts, not on request, so request-and-remove does not climb the ranking (legacy rule)
@@ -470,10 +475,26 @@ export class MusicEngine {
       return this.next('skipped');
     }
     this.changed();
-    if (this.settings.lyricsEnabled && duration && wantsLyrics(cur.title)) {
-      const lines = await this.r.lyrics(cur.title, duration).catch(() => null);
-      if (lines?.length && playId === this.s.playId) { this.lyrics = lines; this.changed(); }
-    }
+    await this.loadLyrics();
+  }
+  /** once per track; also runs from the progress reports, so it works when turned on (or restarted) mid-song */
+  private async loadLyrics() {
+    const cur = this.s.current, playId = this.s.playId;
+    if (!this.settings.lyricsEnabled || !cur?.title || !cur.durationSec || this.lyricsFor === playId) return;
+    this.lyricsFor = playId;
+    this.searching = true;
+    const lines = await this.r.lyrics(cur.title, cur.durationSec, cur.videoId).catch(() => null);
+    if (playId !== this.s.playId) return;
+    this.searching = false;
+    this.lyrics = lines?.length ? lines : null;
+    this.changed();
+  }
+  setLyricsOffset(sec: number) {
+    const id = this.s.current?.videoId;
+    if (!id) return;
+    const { [id]: _old, ...rest } = this.s.lyricsOffsets ?? {};
+    this.s.lyricsOffsets = Object.fromEntries([...Object.entries(rest), ...(sec ? [[id, sec] as const] : [])].slice(-300));
+    this.changed();
   }
   /** the player's position, about once a second */
   playerProgress(playId: number, position: number) {
@@ -483,6 +504,7 @@ export class MusicEngine {
       if (this.beat.position >= 0) this.stuckInRow = 0;  // it really moved, so the player works
       this.beat = { position, at: this.now() };
     }
+    void this.loadLyrics();
     // livestreams that got past the request check (no API key) never end by themselves
     const max = this.settings.rules.maxDurationSec;
     if (cur.source !== 'fallback' && position > max + 30) {

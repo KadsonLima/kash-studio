@@ -65,7 +65,7 @@ export default function Permissions() {
       </Card>
       <Card title="Letras e OBS">
         <Toggle label="Letras sincronizadas" checked={draft.lyricsEnabled} onChange={v => update(s => { s.lyricsEnabled = v; })}
-          hint="Busca no lrclib.net só para vídeos com 'lyric' ou 'letra' no título. As letras têm direitos autorais: ligue só se puder exibi-las." />
+          hint="Busca a letra no lrclib.net e mostra no ritmo da música, quando existe uma no tempo daquele vídeo. As letras têm direitos autorais: ligue só se puder exibi-las." />
         <Toggle label="Pausar quando a fonte for ocultada no OBS" checked={draft.pauseWhenHidden} onChange={v => update(s => { s.pauseWhenHidden = v; })}
           hint="Substitui o atalho antigo de mutar a fonte, sem precisar da senha do WebSocket do OBS." />
       </Card>

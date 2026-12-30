@@ -27,6 +27,15 @@ describe('controller widget', () => {
     s.ws.close();
   });
 
+  it('opening a page several times at once for the first time gives one address', async () => {
+    for (const [i, path] of ['/api/controller', '/api/keyboard', '/api/widget'].entries()) for (let n = 0; n < 5; n++) {
+      const a = await login(t, `novo${i}x${n}`);
+      const all = await Promise.all(Array.from({ length: 6 }, () => a.get(path)));
+      expect(all.map(r => r.status)).toEqual(Array(6).fill(200));
+      expect(new Set(all.map(r => r.body.overlayUrl)).size).toBe(1);
+    }
+  });
+
   it('custom art must be an image of the same user and cannot be deleted while in use', async () => {
     const a = await login(t, 'gamer'), b = await login(t, 'intruso');
     const fd = new FormData();

@@ -32,6 +32,13 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     return r.state();
   });
 
+  app.put('/api/music/lyrics-offset', async req => {
+    const { offset } = z.object({ offset: z.number().min(-60).max(60) }).parse(req.body);
+    const r = await rt(req);
+    r.engine.setLyricsOffset(Math.round(offset * 10) / 10);
+    return r.state();
+  });
+
   // manual add from the panel: same path as chat, as the channel owner
   app.post('/api/music/request', async req => {
     const { text } = z.object({ text: z.string().trim().min(1).max(500) }).parse(req.body);

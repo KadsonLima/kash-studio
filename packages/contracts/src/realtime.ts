@@ -26,6 +26,8 @@ export interface PublicState {
   votes: { count: number; needed: number };
   ranking: { name: string; count: number }[];
   lyrics: [number, string][] | null;
+  lyricsStatus: 'off' | 'searching' | 'found' | 'none';
+  lyricsOffset: number;    // seconds the streamer moved the lyrics of this video; positive = later
   commandNames: { request: string; skip: string; remove: string; votesNeeded: number };
   playerConnected: boolean;
   pauseWhenHidden: boolean;
