@@ -80,7 +80,7 @@ export default function ControllerPage() {
         <p className="mt-3 text-xs text-mute">Desenhos de <a className="underline hover:text-ink" href="https://github.com/e7d/gamepad-viewer" target="_blank" rel="noreferrer">Gamepad Viewer</a>, de Michaël Ferrand (e7d), refeitos a partir dos de mrmcpowned. <a className="underline hover:text-ink" href="/licencas-terceiros.txt" target="_blank">Licença MIT</a>.</p>
       </Card>
 
-      <ArtCard art={c.art} src={local?.url} active={c.skin === 'upload'} onUse={() => set({ skin: 'upload' })} onArt={(art, blob) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art }); }} />
+      <ArtCard art={c.art} src={local?.url} active={c.skin === 'upload'} onUse={() => set({ skin: 'upload' })} onClear={() => { setLocal(null); set({ art: null, ...(c.skin === 'upload' && { skin: 'xbox-black' }) }); }} onArt={(art, blob) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art }); }} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Com as suas cores">

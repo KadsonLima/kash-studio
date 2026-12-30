@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.1
+- Arte própria: o que não for enviado vem do modelo padrão, então dá para mandar só o corpo.
+
 ## 0.4.0
 - Controle na tela: oito visuais realistas (Xbox One, DualShock 4 e DualSense) do projeto aberto e7d/gamepad-viewer, licença MIT.
 - Controle com a sua arte: baixar um modelo em PNG separados, editar e enviar as peças de volta.

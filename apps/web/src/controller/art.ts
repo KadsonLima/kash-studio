@@ -1,4 +1,4 @@
-import { CONTROLLER_PARTS, CONTROLLER_SKINS, type ControllerArt, type ControllerSkin } from '@kash/contracts';
+import { CONTROLLER_PARTS, CONTROLLER_SKINS, CONTROLLER_SKIN_IDS, type ControllerArt, type ControllerSkin } from '@kash/contracts';
 import { kitOf, skinUrl } from './SkinView.tsx';
 
 // The user's own controller: every PNG has the size of base.png, so a piece appears where it was left in the image
@@ -15,6 +15,12 @@ export function partOf(file: string): string | null {
   const on = n.endsWith(PRESSED), name = on ? n.slice(0, -PRESSED.length) : n;
   const i = Math.max((CONTROLLER_PARTS as readonly string[]).indexOf(name), PS_NAMES.indexOf(name));
   return i < 0 ? null : CONTROLLER_PARTS[i] + (on ? PRESSED : '');
+}
+
+/** the ready-made controller a body of this shape came from; null for a shape of the user's own, where our buttons would land in the wrong place */
+export function templateOf(width: number, height: number, chosen: ControllerSkin): ControllerSkin | null {
+  const fits = (s: ControllerSkin) => Math.abs(width / height / (CONTROLLER_SKINS[s].width / CONTROLLER_SKINS[s].height) - 1) < 0.005;
+  return fits(chosen) ? chosen : CONTROLLER_SKIN_IDS.find(fits) ?? null;
 }
 
 /** the part of an RGBA picture that is not fully transparent */
@@ -40,8 +46,11 @@ const canvas = (w: number, h: number) => { const el = document.createElement('ca
 const load = async (src: string) => { const i = new Image(); i.src = src; await i.decode(); return i; };
 const toBlob = (c: HTMLCanvasElement, type: string) => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('não deu para gerar a imagem'))), type, 0.95));
 
-/** Adds or replaces pieces. An empty PNG removes that piece; a new base.png of another shape starts over. */
-export async function buildArt(files: File[], old: { art: ControllerArt; url: string } | null): Promise<{ art: ControllerArt; blob: Blob; ignored: string[] }> {
+/**
+ * Adds or replaces pieces. An empty PNG removes that piece; a new base.png of another shape starts over.
+ * New art gets the standard picture for every piece that was not sent; `complete` does the same for existing art.
+ */
+export async function buildArt(files: File[], old: { art: ControllerArt; url: string } | null, chosen: ControllerSkin, complete = false): Promise<{ art: ControllerArt; blob: Blob; ignored: string[]; filled: number }> {
   const ignored: string[] = [], found = new Map<string, { file: File; img: ImageBitmap }>();
   for (const file of files) {
     if (file.name.endsWith('.txt')) continue;  // the notes that come with the template
@@ -49,7 +58,7 @@ export async function buildArt(files: File[], old: { art: ControllerArt; url: st
     if (!part || !/^image\/(png|webp)$/.test(file.type)) { ignored.push(file.name); continue; }
     found.set(part, { file, img: await createImageBitmap(file).catch(() => { throw new Error(`${file.name} não abre como imagem`); }) });
   }
-  if (!found.size) throw new Error('nenhuma peça reconhecida: use os nomes de arquivo do modelo, em PNG');
+  if (!found.size && !complete) throw new Error('nenhuma peça reconhecida: use os nomes de arquivo do modelo, em PNG');
   const base = found.get('base')?.img;
   if (!base && !old) throw new Error('falta o base.png, o corpo do controle');
   const k = base ? Math.min(1, MAX_ART / Math.max(base.width, base.height)) : 1;
@@ -60,6 +69,12 @@ export async function buildArt(files: File[], old: { art: ControllerArt; url: st
   if (old && old.art.width === width && old.art.height === height) {
     const img = await load(old.url);
     for (const [part, [sx, sy, w, h, x, y]] of Object.entries(old.art.parts)) pieces.set(part, { img, from: [sx, sy], box: [x, y, w, h] });
+  }
+  let filled = 0;
+  const skin = complete || (base && ![...pieces.keys()].some(p => p !== 'base')) ? templateOf(base?.width ?? width, base?.height ?? height, chosen) : null;
+  if (skin) for (const { name, data } of await templateFiles(skin, n => { const p = partOf(n)!; return p !== 'base' && !found.has(p) && !pieces.has(p); })) {
+    const file = new File([data], name, { type: 'image/png' });
+    found.set(partOf(name)!, { file, img: await createImageBitmap(file) }); filled++;
   }
   for (const [part, { file, img }] of found) {
     if (Math.abs(img.width / img.height - width / height) > 0.01) throw new Error(`${file.name} tem ${img.width} × ${img.height}: todas as peças precisam ter o mesmo tamanho do base.png`);
@@ -80,7 +95,7 @@ export async function buildArt(files: File[], old: { art: ControllerArt; url: st
   let blob = await toBlob(sheet, 'image/png');
   if (blob.size > MAX_BYTES) blob = await toBlob(sheet, 'image/webp');
   if (blob.size > MAX_BYTES) throw new Error('a arte ficou pesada demais: use um base.png menor');
-  return { art: { asset: NO_ASSET, sheet: [sheetW, sheetH], width, height, parts: parts as ControllerArt['parts'] }, blob, ignored };
+  return { art: { asset: NO_ASSET, sheet: [sheetW, sheetH], width, height, parts: parts as ControllerArt['parts'] }, blob, ignored, filled };
 }
 
 const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
@@ -124,6 +139,7 @@ nome-apertado.png      a peça apertada
 gatilhos               enchem de baixo para cima conforme você aperta
 analógicos             se mexem sozinhos, deixe a peça no centro
 
+Só mudou algumas peças? Envie só elas: o resto vem do modelo padrão.
 Quer mudar só uma peça depois? Envie só ela.
 Quer tirar uma peça? Envie o PNG dela vazio.
 Quer outro tamanho? Mude todos os arquivos para o mesmo tamanho.
@@ -132,10 +148,11 @@ Desenho original: https://github.com/e7d/gamepad-viewer (licença MIT, veja LICE
 `.replace(/\n/g, '\r\n');
 
 /** the pieces of a ready-made controller, each on a transparent picture of the full size */
-export async function templateFiles(skin: ControllerSkin): Promise<{ name: string; data: Uint8Array }[]> {
+export async function templateFiles(skin: ControllerSkin, wanted: (name: string) => boolean = () => true): Promise<{ name: string; data: Uint8Array<ArrayBuffer> }[]> {
   const { width, height } = CONTROLLER_SKINS[skin], { dir, pieces, picture, from } = kitOf(skin), k = dir === 'dualsense' ? 1 : 2;  // the others are vectors
-  const names: readonly string[] = dir === 'xbox-one' ? CONTROLLER_PARTS : PS_NAMES, files: { name: string; data: Uint8Array }[] = [];
+  const names: readonly string[] = dir === 'xbox-one' ? CONTROLLER_PARTS : PS_NAMES, files: { name: string; data: Uint8Array<ArrayBuffer> }[] = [];
   const add = async (name: string, draw: (g: CanvasRenderingContext2D) => void) => {
+    if (!wanted(name)) return;
     const [el, g] = canvas(width * k, height * k);
     g.scale(k, k); g.translate(-from[0], -from[1]); draw(g);
     files.push({ name: `${name}.png`, data: new Uint8Array(await (await toBlob(el, 'image/png')).arrayBuffer()) });

@@ -6,13 +6,21 @@ import { expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ControllerConfigSchema, DEFAULT_CONTROLLER, controllerCanvas, type ControllerArt } from '@kash/contracts';
-import { opaqueBox, pack, partOf, zip } from '../src/controller/art.ts';
+import { opaqueBox, pack, partOf, templateOf, zip } from '../src/controller/art.ts';
 import { ArtView } from '../src/controller/ArtView.tsx';
 import { EMPTY_PAD } from '../src/controller/pad.ts';
 
 it('recognises pieces by file name, also with PlayStation names and renamed copies', () => {
   expect(['base.png', 'A.png', 'Triângulo_Apertado (1).png', 'l2-apertado.PNG', 'Cima apertado.png', 'cruz.png', 'x.png'].map(partOf)).toEqual(['base', 'a', 'y-apertado', 'lt-apertado', 'cima-apertado', 'a', 'x']);
   expect(['base-apertado.png', 'foto.png', 'constructor.png', ''].map(partOf)).toEqual([null, null, null, null]);
+});
+
+it('finds which controller a body came from by its shape, at any size', () => {
+  expect(templateOf(1500, 1260, 'xbox-white')).toBe('xbox-white');
+  expect(templateOf(1500, 1260, 'ds4-red')).toBe('xbox-black');
+  expect(templateOf(806, 599, 'xbox-black')).toBe('ds4-black');
+  expect(templateOf(1632, 1312, 'dualsense-white')).toBe('dualsense-white');
+  expect(templateOf(1000, 1000, 'xbox-black')).toBeNull();
 });
 
 it('finds the visible area', () => {
