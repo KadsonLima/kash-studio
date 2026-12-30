@@ -70,6 +70,14 @@ export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const a = await db.asset.findFirst({ where: { id, userId: u.id } });
     if (!a) throw new HttpError(404, 'não encontrado');
+    const [w, saved] = await Promise.all([
+      db.widget.findMany({ where: { userId: u.id }, select: { draft: true, published: true } }),
+      db.savedDesign.findMany({ where: { userId: u.id }, select: { name: true, data: true } }),
+    ]);
+    const uses = (d: unknown) => JSON.stringify(d).includes(id);
+    if (w.some(x => uses(x.draft) || uses(x.published))) throw new HttpError(409, 'essa imagem está no seu widget: troque no editor e publique antes de apagar');
+    const inSaved = saved.find(d => uses(d.data));
+    if (inSaved) throw new HttpError(409, `essa imagem está na personalização salva "${inSaved.name}"`);
     await db.asset.delete({ where: { id } });
     await rm(path(a.storageKey), { force: true });
     return { ok: true };

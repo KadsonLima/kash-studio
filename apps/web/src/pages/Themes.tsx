@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brush, Upload, Save, Copy, Trash2, Pencil } from 'lucide-react';
-import { PRESENTATIONS, THEMES, THEME_IDS, buildPreset, type Presentation, type ThemeId, type WidgetDesign } from '@kash/contracts';
+import { PRESENTATIONS, PRESENTATION_IDS, THEMES, THEME_IDS, asPresentation, asThemeId, buildPreset, type Presentation, type ThemeId, type WidgetDesign } from '@kash/contracts';
 import { api } from '../lib/api.ts';
-import { Button, Card, Empty, Input, PageHeader, Pill, useAction } from '../shell/ui.tsx';
+import { Button, Card, Empty, Input, PageHeader, Pill, Spinner, useAction } from '../shell/ui.tsx';
 import { WidgetPreview, useWidget } from '../shell/music.tsx';
 import { sampleState, SAMPLE_PROGRESS } from '../widget/sample.ts';
 
@@ -13,7 +13,7 @@ export default function Themes() {
   const nav = useNavigate();
   const { widget, reload } = useWidget();
   const { run, busy } = useAction();
-  const [mode, setMode] = useState<Record<string, Presentation>>({});
+  const [picked, setPicked] = useState<{ theme?: ThemeId; shape?: Presentation }>({});
   const [saved, setSaved] = useState<Saved[] | null>(null);
   const [name, setName] = useState('');
   const loadSaved = () => api<Saved[]>('/api/designs').then(setSaved);
@@ -25,31 +25,46 @@ export default function Themes() {
     else nav('/music/editor');
   }, publish ? 'Tema publicado. O OBS já mostra o novo visual.' : undefined);
 
+  // starts on what is live now
+  const theme = picked.theme ?? asThemeId(widget?.published.themeId ?? ''), shape = picked.shape ?? asPresentation(widget?.published.presentation ?? '');
+  const design = buildPreset(theme, shape), { width, height } = design.canvas;
+  const now = widget?.published;
+  const resized = !!now && (now.canvas.width !== width || now.canvas.height !== height);
+
   return <>
-    <PageHeader title="Temas" sub="Cada tema é um ponto de partida. Aplique, ajuste no editor e salve quantas versões quiser." />
-    <div className="grid gap-5 lg:grid-cols-3">
-      {THEME_IDS.map(id => {
-        const m = mode[id] ?? 'full';
-        const d = buildPreset(id as ThemeId, m);
-        const active = widget?.published.themeId === id;
-        return <article key={id} className="flex flex-col overflow-hidden rounded-xl border border-line bg-card">
-          <div className="checker flex min-h-56 items-center p-4"><WidgetPreview className="w-full" design={d} state={sampleState()} progress={SAMPLE_PROGRESS} /></div>
-          <div className="flex flex-1 flex-col gap-3 p-4">
-            <div className="flex items-center justify-between"><h2 className="wide text-lg font-bold">{THEMES[id as ThemeId].name}</h2>{active && <Pill tone="ok">Em uso</Pill>}</div>
-            <p className="text-sm text-mute">{THEMES[id as ThemeId].description}</p>
-            <div role="radiogroup" aria-label="Modo de apresentação" className="flex rounded-lg border border-line p-0.5">
-              {(Object.keys(PRESENTATIONS) as Presentation[]).map(p => <button key={p} role="radio" aria-checked={m === p} onClick={() => setMode(x => ({ ...x, [id]: p }))}
-                className={`flex-1 rounded-md py-1 text-xs ${m === p ? 'bg-bg text-ink' : 'text-mute hover:text-ink'}`}>{PRESENTATIONS[p]}</button>)}
-            </div>
-            <div className="mt-auto flex gap-2">
-              <Button className="flex-1 justify-center" onClick={() => toDraft(d, false)}><Brush size={15} />Personalizar</Button>
-              <Button variant="primary" className="flex-1 justify-center" busy={busy === `apply-${id}-true`} onClick={() => toDraft(d, true)}><Upload size={15} />Aplicar</Button>
-            </div>
+    <PageHeader title="Temas" sub="Escolha um formato e uma cor: qualquer combinação funciona. Depois ajuste no editor, se quiser." />
+    {!widget ? <Spinner /> : <>
+      <section className="overflow-hidden rounded-xl border border-line bg-card" aria-label="Visual escolhido">
+        <div className="checker flex min-h-72 items-center justify-center p-5"><div className="w-full" style={{ maxWidth: Math.min(width, (420 / height) * width) }}><WidgetPreview design={design} state={sampleState()} progress={SAMPLE_PROGRESS} /></div></div>
+        <div className="flex flex-wrap items-center gap-3 border-t border-line p-4">
+          <div className="min-w-0 flex-1 basis-64">
+            <h2 className="wide flex items-center gap-2 text-lg font-bold">{PRESENTATIONS[shape].name} · {THEMES[theme].name}{now?.themeId === theme && now.presentation === shape && <Pill tone="ok">Em uso</Pill>}</h2>
+            <p className="text-sm text-mute">Tamanho no OBS: <b className="text-ink">{width} × {height}</b>{resized && '. É diferente do atual: depois de aplicar, mude a largura e a altura da fonte no OBS.'}</p>
           </div>
-        </article>;
-      })}
-    </div>
-    <p className="mt-3 text-xs text-mute">Compacto e Minimalista mantêm o player do YouTube visível (mínimo 200 × 200), como exigem as regras do YouTube.</p>
+          <Button onClick={() => toDraft(design, false)}><Brush size={15} />Personalizar</Button>
+          <Button variant="primary" busy={busy === `apply-${theme}-true`} onClick={() => toDraft(design, true)}><Upload size={15} />Aplicar</Button>
+        </div>
+      </section>
+
+      <h2 className="mt-8 mb-3 font-semibold">Cor</h2>
+      <div role="radiogroup" aria-label="Tema de cor" className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        {THEME_IDS.map(id => <button key={id} role="radio" aria-checked={theme === id} title={THEMES[id].description} onClick={() => setPicked(x => ({ ...x, theme: id }))}
+          className={`flex items-center gap-3 rounded-lg border p-2.5 text-left text-sm ${theme === id ? 'border-accent bg-accent-soft' : 'border-line hover:border-mute'}`}>
+          <span className="flex h-7 w-12 shrink-0 overflow-hidden rounded border border-line" aria-hidden="true">{(['bg', 'surface', 'accent'] as const).map(k => <i key={k} className="flex-1" style={{ background: THEMES[id].palette[k] }} />)}</span>
+          {THEMES[id].name}
+        </button>)}
+      </div>
+
+      <h2 className="mt-8 mb-3 font-semibold">Formato</h2>
+      <div role="radiogroup" aria-label="Formato do widget" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {PRESENTATION_IDS.map(p => { const d = buildPreset(theme, p); return <button key={p} role="radio" aria-checked={shape === p} onClick={() => setPicked(x => ({ ...x, shape: p }))}
+          className={`flex flex-col overflow-hidden rounded-xl border bg-card text-left ${shape === p ? 'border-accent' : 'border-line hover:border-mute'}`}>
+          <span className="checker flex h-52 w-full items-center justify-center p-3"><span className="block w-full" style={{ maxWidth: (184 / d.canvas.height) * d.canvas.width }}><WidgetPreview design={d} state={sampleState()} progress={SAMPLE_PROGRESS} /></span></span>
+          <span className="p-3"><b className="block">{PRESENTATIONS[p].name}</b><span className="text-sm text-mute">{PRESENTATIONS[p].description}</span></span>
+        </button>; })}
+      </div>
+    </>}
+    <p className="mt-3 text-xs text-mute">Todos mantêm o vídeo do YouTube visível, com no mínimo 200 × 200, como exigem as regras do YouTube.</p>
 
     <Card className="mt-8" title="Minhas personalizações">
       <form className="mb-4 flex flex-col gap-2 sm:flex-row" onSubmit={e => { e.preventDefault(); if (widget && name.trim()) void run('save', async () => { await api('/api/designs', { body: { name, data: widget.draft } }); setName(''); await loadSaved(); }, 'Personalização salva'); }}>

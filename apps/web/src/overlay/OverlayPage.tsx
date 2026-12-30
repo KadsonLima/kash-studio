@@ -11,12 +11,23 @@ function loadYouTube(): Promise<any> {
   ytReady ??= new Promise(res => {
     if (window.YT?.Player) return res(window.YT);
     window.onYouTubeIframeAPIReady = () => res(window.YT);
-    const s = document.createElement('script');
-    s.src = 'https://www.youtube.com/iframe_api';
-    document.head.append(s);
+    // OBS often opens before the network is ready: one failed download must not leave the widget silent forever
+    let wait = 1000;
+    const add = () => {
+      const s = document.createElement('script');
+      s.src = 'https://www.youtube.com/iframe_api';
+      s.onerror = () => { s.remove(); setTimeout(add, wait); wait = Math.min(30_000, wait * 2); };
+      document.head.append(s);
+    };
+    add();
   });
   return ytReady;
 }
+
+// tells the server that a reconnecting socket is this same page, so it gets its place back at once
+const PAGE_ID = Array.from({ length: 3 }, () => Math.random().toString(36).slice(2, 10)).join('').padEnd(12, '0');
+// a video that should be playing but does not move: load it again (once) before the server gives up on it
+const RELOAD_MS = 45_000;
 
 /**
  * OBS browser source. Shows the published design; the first connected overlay of a channel hosts the
@@ -32,9 +43,11 @@ export default function OverlayPage() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [status, setStatus] = useState<'connecting' | 'ok' | 'revoked'>('connecting');
   const ws = useRef<WebSocket | null>(null);
-  const host = useRef<HTMLDivElement>(null);
+  const [host, setHost] = useState<HTMLDivElement | null>(null);
   const player = useRef<any>(null);
   const loaded = useRef({ playId: -1, started: false });
+  const resume = useRef({ playId: -1, position: 0 });  // where to start if the current track has to be loaded again
+  const pausedByHiding = useRef(false);
   const stateRef = useRef<PublicState | null>(null);
   stateRef.current = state;
 
@@ -49,15 +62,15 @@ export default function OverlayPage() {
     let stop = false, retry = 0, timer: number | undefined;
     const connect = () => {
       const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-      const sock = new WebSocket(`${proto}://${location.host}/ws/overlay?token=${encodeURIComponent(token)}`);
+      const sock = new WebSocket(`${proto}://${location.host}/ws/overlay?token=${encodeURIComponent(token)}&client=${PAGE_ID}`);
       ws.current = sock;
       sock.onopen = () => { retry = 0; setStatus('ok'); };
       sock.onmessage = e => {
         const m = JSON.parse(e.data) as ServerMessage;
-        if (m.type === 'hello') { setDesign(m.design); setState(m.state); setRole(m.role === 'dashboard' ? null : m.role); }
+        if (m.type === 'hello') { if (m.position) resume.current = { playId: m.state.playId, position: m.position }; setDesign(m.design); setState(m.state); setRole(m.role === 'dashboard' ? null : m.role); }
         else if (m.type === 'state') setState(m.state);
         else if (m.type === 'design') setDesign(m.design);
-        else if (m.type === 'role') setRole(m.role);
+        else if (m.type === 'role') { if (m.position && stateRef.current) resume.current = { playId: stateRef.current.playId, position: m.position }; setRole(m.role); }
         else if (m.type === 'progress') setProgress({ position: m.position, duration: m.duration });
         else if (m.type === 'seek' && m.playId === loaded.current.playId) player.current?.seekTo?.(m.position, true);
         else if (m.type === 'notice') { setNotices(n => [...n.slice(-2), m.notice]); setTimeout(() => setNotices(n => n.filter(x => x.id !== m.notice.id)), 5200); }
@@ -77,37 +90,42 @@ export default function OverlayPage() {
 
   const send = (m: PlayerMessage) => { if (ws.current?.readyState === 1) ws.current.send(JSON.stringify(m)); };
 
-  // the player lives only in the leader overlay
+  // the player lives only in the leader overlay, and exactly as long as its place on the page: when either goes away
+  // (another overlay takes over, the layout changes) it is destroyed, so coming back builds a working one
   useEffect(() => {
-    if (role !== 'player' || !host.current || player.current) return;
+    if (role !== 'player' || !host) return;
     let cancelled = false;
     void loadYouTube().then(YT => {
-      if (cancelled || !host.current) return;
+      if (cancelled) return;
       const el = document.createElement('div');
-      host.current.append(el);
+      host.append(el);
+      loaded.current = { playId: -1, started: false };
       player.current = new YT.Player(el, {
         width: '100%', height: '100%',
         playerVars: { autoplay: 1, controls: 0, disablekb: 1, rel: 0, playsinline: 1 },
         events: {
-          onReady: () => sync(),
+          onReady: () => { if (!cancelled) sync(); },
           onStateChange: (e: any) => {
+            if (cancelled) return;
             const p = player.current, id = loaded.current.playId;
             if (e.data === YT.PlayerState.ENDED) return send({ type: 'ended', playId: id });
             if (e.data === YT.PlayerState.PLAYING && !loaded.current.started) {
               loaded.current.started = true;
+              if (stateRef.current?.paused) p.pauseVideo();  // paused before it got to start: obey, don't report "playing"
               send({ type: 'started', playId: id, duration: p.getDuration() || 0, title: p.getVideoData?.().title ?? '' });
+              if (stateRef.current?.paused) return;
             }
             if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.PLAYING) {
               const paused = e.data === YT.PlayerState.PAUSED;
               if (stateRef.current && paused !== stateRef.current.paused) send({ type: 'paused', playId: id, paused });
             }
           },
-          onError: (e: any) => send({ type: 'error', playId: loaded.current.playId, code: Number(e.data) || 0 }),
+          onError: (e: any) => !cancelled && send({ type: 'error', playId: loaded.current.playId, code: Number(e.data) || 0 }),
         },
       });
     });
-    return () => { cancelled = true; };
-  }, [role]);
+    return () => { cancelled = true; player.current?.destroy?.(); player.current = null; host.replaceChildren(); };
+  }, [role, host]);
 
   // apply server state to the player: load on new playId, pause/resume, volume
   const sync = () => {
@@ -116,27 +134,39 @@ export default function OverlayPage() {
     if (!s.current) { if (loaded.current.playId !== s.playId) { p.stopVideo(); loaded.current = { playId: s.playId, started: false }; } return; }
     if (loaded.current.playId !== s.playId) {
       loaded.current = { playId: s.playId, started: false };
-      p.loadVideoById(s.current.videoId);
+      const video = { videoId: s.current.videoId, startSeconds: resume.current.playId === s.playId ? Math.floor(resume.current.position) : 0 };
+      if (s.paused) p.cueVideoById(video); else p.loadVideoById(video);  // load starts playing by itself
+    } else if (loaded.current.started && p.getPlayerState?.() === 0) {
+      send({ type: 'ended', playId: s.playId });  // it ended while we were offline and the server never heard of it
     }
     p.setVolume(s.volume);
     if (s.volume) p.unMute();
     const ps = p.getPlayerState?.();
     if (s.paused && ps === 1) p.pauseVideo();
-    if (!s.paused && ps === 2) p.playVideo();
+    if (!s.paused) pausedByHiding.current = false;
+    if (!s.paused && (ps === 2 || ps === 5)) p.playVideo();  // 2 paused, 5 cued
   };
   useEffect(sync, [state]);
 
   // leader reports progress (also drives its own bar locally, 4x/s like the legacy widget)
   useEffect(() => {
     if (role !== 'player') return;
-    let n = 0;
+    let sentAt = 0, still = { playId: -1, position: -1, at: 0, reloaded: false };
     const t = window.setInterval(() => {
-      const p = player.current;
-      if (!p?.getDuration || !stateRef.current?.current) return;
-      const d = p.getDuration(), pos = p.getCurrentTime();
+      const p = player.current, s = stateRef.current, now = Date.now();
+      if (!p?.getDuration || !s?.current) return;
+      const d = p.getDuration(), pos = p.getCurrentTime() || 0, playId = loaded.current.playId;
+      if (still.playId !== playId) still = { playId, position: pos, at: now, reloaded: false };
+      else if (s.paused || pos !== still.position) still = { ...still, position: pos, at: now };
+      else if (now - still.at > RELOAD_MS && !still.reloaded && p.loadVideoById) {
+        still = { ...still, at: now, reloaded: true };
+        p.loadVideoById({ videoId: s.current.videoId, startSeconds: Math.floor(pos) });
+      }
       if (!d) return;
       setProgress({ position: pos, duration: d });
-      if (++n % 4 === 0) send({ type: 'progress', playId: loaded.current.playId, position: pos, duration: d });
+      if (loaded.current.started) resume.current = { playId, position: pos };
+      // by the clock, not by counting ticks: a hidden source runs timers slower
+      if (now - sentAt >= 950) { sentAt = now; send({ type: 'progress', playId, position: pos, duration: d }); }
     }, 250);
     return () => clearInterval(t);
   }, [role]);
@@ -145,7 +175,10 @@ export default function OverlayPage() {
   useEffect(() => {
     const onVis = (e: Event) => {
       const visible = (e as CustomEvent<{ visible: boolean }>).detail?.visible;
-      if (role === 'player' && visible === false && stateRef.current?.pauseWhenHidden) player.current?.pauseVideo?.();
+      if (role !== 'player' || !stateRef.current?.pauseWhenHidden) return;
+      if (visible === false && stateRef.current.current && !stateRef.current.paused) { pausedByHiding.current = true; player.current?.pauseVideo?.(); }
+      // only undo our own pause: if the streamer paused it, it stays paused
+      if (visible === true && pausedByHiding.current) { pausedByHiding.current = false; player.current?.playVideo?.(); }
     };
     window.addEventListener('obsSourceVisibleChanged', onVis);
     return () => window.removeEventListener('obsSourceVisibleChanged', onVis);
@@ -156,7 +189,7 @@ export default function OverlayPage() {
 
   const playerHost = role === 'player'
     ? <div style={{ position: 'relative', width: '100%', height: '100%' }}>
-        <div ref={host} style={{ position: 'absolute', inset: 0 }} />
+        <div ref={setHost} style={{ position: 'absolute', inset: 0 }} />
         {!state.current && <Idle accent={design.palette.accent} />}
       </div>
     : undefined;

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Copy, ClipboardPaste, CopyPlus, Trash2, RotateCcw, AlignStartVertical, AlignCenterVertical, AlignEndVertical, AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal } from 'lucide-react';
-import { ANIMATIONS, FONTS, PALETTE_KEYS, buildPreset, type ComponentType, type Presentation, type ThemeId, type WidgetComponent, type WidgetDesign } from '@kash/contracts';
+import { ANIMATIONS, FONTS, PALETTE_KEYS, PRESENTATIONS, PRESENTATION_IDS, asPresentation, asThemeId, buildPreset, type ComponentType, type WidgetComponent, type WidgetDesign } from '@kash/contracts';
 import { api } from '../lib/api.ts';
 import { useEditor, newId } from './store.ts';
 import { Check, ColorField, Num, PALETTE_LABEL, Row, Section, Sel, Txt } from './fields.tsx';
@@ -10,7 +10,7 @@ export const TYPE_LABEL: Record<ComponentType, string> = {
   panel: 'Fundo / moldura', video: 'Player de vídeo', cover: 'Capa', status: 'Indicador de reprodução', title: 'Título', artist: 'Artista',
   requester: 'Solicitante', progress: 'Barra de progresso', time: 'Tempo', votes: 'Votos para pular', queueCount: 'Músicas na fila',
   upNext: 'Próximas músicas', ranking: 'Ranking', lyrics: 'Letra sincronizada', commands: 'Comandos do chat', notifications: 'Notificações',
-  image: 'Imagem / avatar / logo', text: 'Texto personalizado',
+  image: 'Imagem / avatar / logo', text: 'Texto personalizado', avatar: 'Inicial de quem pediu', requesterStats: 'Pedidos e posição',
 };
 const NO_TEXT: ComponentType[] = ['panel', 'video', 'cover', 'image', 'progress'];
 const ANIM_LABEL: Record<string, string> = { none: 'Nenhuma', fade: 'Surgir', 'slide-up': 'Subir', 'slide-left': 'Deslizar', zoom: 'Zoom' };
@@ -26,7 +26,7 @@ export function Inspector() {
 
 function DesignProps({ design }: { design: WidgetDesign }) {
   const edit = useEditor(s => s.edit);
-  const sizes: [string, string][] = [['820x520', '820 × 520 (Completo)'], ['640x330', '640 × 330 (Compacto)'], ['560x240', '560 × 240 (Minimalista)'], ['1280x720', '1280 × 720'], ['1920x1080', '1920 × 1080']];
+  const sizes: [string, string][] = [...PRESENTATION_IDS.map((p): [string, string] => { const { width, height } = buildPreset('classic', p).canvas; return [`${width}x${height}`, `${width} × ${height} (${PRESENTATIONS[p].name})`]; }), ['1280x720', '1280 × 720'], ['1920x1080', '1920 × 1080']];
   const cur = `${design.canvas.width}x${design.canvas.height}`;
   return <>
     <div className="border-b border-line px-3 py-3"><p className="text-sm font-semibold">Widget</p><p className="text-xs text-mute">Selecione um componente no canvas ou nas camadas para editar.</p></div>
@@ -64,7 +64,7 @@ function ComponentProps({ c, design }: { c: WidgetComponent; design: WidgetDesig
     if (k === 't') x.y = 0; if (k === 'cy') x.y = Math.round((H - x.h) / 2); if (k === 'b') x.y = H - x.h;
   });
   const restore = () => {
-    const preset = buildPreset((design.themeId in { classic: 1, dragao: 1, reborn: 1 } ? design.themeId : 'classic') as ThemeId, (design.presentation === 'custom' ? 'full' : design.presentation) as Presentation);
+    const preset = buildPreset(asThemeId(design.themeId), asPresentation(design.presentation));
     const orig = preset.components.find(x => x.id === c.id) ?? preset.components.find(x => x.type === c.type);
     if (orig) up(x => { Object.assign(x, { ...orig, id: x.id, name: x.name }); });
   };

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { MusicSettingsSchema, ROLES } from '@kash/contracts';
+import { MusicSettingsSchema, ROLES, type MusicSettings } from '@kash/contracts';
 import { youtubePlaylistId, youtubeVideoId, bareListId, SearchUnavailable } from '@kash/music-engine';
 import { HttpError, requireUser } from '../auth.ts';
 import { limitsFor } from '../plans.ts';
@@ -76,13 +76,20 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
   });
 
   app.get('/api/music/settings', async req => (await rt(req)).engine.settings);
-  app.put('/api/music/settings', async req => {
-    const s = MusicSettingsSchema.parse(req.body);
-    const r = await rt(req);
+  const saveSettings = async (r: Awaited<ReturnType<typeof rt>>, s: MusicSettings) => {
     if (s.fallback.playlistId && !(await db.playlist.findFirst({ where: { id: s.fallback.playlistId, userId: r.userId } })))
       throw new HttpError(400, 'playlist reserva não encontrada');
     await r.saveSettings(s);
     return r.engine.settings;
+  };
+  app.put('/api/music/settings', async req => { const s = MusicSettingsSchema.parse(req.body); return saveSettings(await rt(req), s); });
+  // only what changed, on top of the current settings: a page open for a while must not undo what was changed elsewhere
+  app.patch('/api/music/settings', async req => {
+    const patch = z.record(z.string(), z.unknown()).parse(req.body), r = await rt(req);
+    const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+    const next: Record<string, unknown> = { ...r.engine.settings };
+    for (const [k, v] of Object.entries(patch)) next[k] = plain(v) && plain(next[k]) ? { ...(next[k] as object), ...v } : v;
+    return saveSettings(r, MusicSettingsSchema.parse(next));
   });
 
   // ───────── history & statistics (from the event log) ─────────

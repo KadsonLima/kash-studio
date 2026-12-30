@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import { PERMISSIONS, PERMISSION_LABEL, ROLES, ROLE_LABEL, type Rules } from '@kash/contracts';
 import { useSettings } from '../lib/useSettings.ts';
+import { parseLines, parseLogins } from '../lib/settingsPatch.ts';
 import { Button, Card, Field, PageHeader, Spinner, Toggle, inputCls } from '../shell/ui.tsx';
 
 export default function Permissions() {
@@ -11,7 +13,7 @@ export default function Permissions() {
     <input type="number" className={inputCls} value={Math.round((r[k] as number) / factor)} onChange={e => update(s => { (s.rules[k] as number) = Math.max(0, Math.round(+e.target.value || 0)) * factor; })} />
   </Field>;
   const list = (k: 'blockedVideos' | 'blockedUsers' | 'blockedKeywords', label: string, hint: string) => <Field label={label} hint={hint}>
-    <textarea className={`${inputCls} h-24 py-2`} value={r[k].join('\n')} onChange={e => update(s => { s.rules[k] = e.target.value.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 500); })} />
+    <Lines value={r[k]} parse={k === 'blockedUsers' ? parseLogins : parseLines} onChange={v => update(s => { s.rules[k] = v; })} />
   </Field>;
 
   return <>
@@ -69,4 +71,13 @@ export default function Permissions() {
       </Card>
     </div>
   </>;
+}
+
+/** keeps the text as typed (new lines and spaces included) and hands over the clean list */
+function Lines({ value, parse, onChange }: { value: string[]; parse: (text: string) => string[]; onChange: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join('\n'));
+  const list = value.join('\n');
+  // changed from outside (Descartar, or the saved version): show that one
+  useEffect(() => { setText(t => (parse(t).join('\n') === list ? t : list)); }, [list, parse]);
+  return <textarea className={`${inputCls} h-24 py-2`} value={text} onChange={e => { setText(e.target.value); onChange(parse(e.target.value)); }} />;
 }

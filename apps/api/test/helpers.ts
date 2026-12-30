@@ -58,7 +58,12 @@ export function socket(url: string, headers: Record<string, string> = {}) {
     next(type: string, ms = 2000): Promise<any> {
       const i = inbox.findIndex(m => m.type === type);
       if (i >= 0) return Promise.resolve(inbox.splice(i, 1)[0]);
-      return new Promise((res, rej) => { waiters.push({ type, res }); setTimeout(() => rej(new Error(`timeout waiting for ${type}`)), ms); });
+      return new Promise((res, rej) => {
+        const w = { type, res };
+        waiters.push(w);
+        // a waiter that gave up must not swallow the next message
+        setTimeout(() => { const at = waiters.indexOf(w); if (at >= 0) waiters.splice(at, 1); rej(new Error(`timeout waiting for ${type}`)); }, ms);
+      });
     },
     send: (m: unknown) => ws.send(JSON.stringify(m)),
     drain() { inbox.length = 0; },

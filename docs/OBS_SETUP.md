@@ -5,7 +5,7 @@
 1. No painel, clique em **Copiar URL do OBS**. A URL é única do canal (`/overlay/music/<token>`), não dá acesso ao painel e pode ser trocada em Configurações. Não mostre na live.
 2. No OBS (28+), na cena: **+ → Navegador** (Browser). Nome: "Kash Music".
 3. Em **URL**, cole o endereço. Desmarque "Arquivo local".
-4. **Largura/Altura** = tamanho do widget publicado (Completo: 820×520; Compacto: 640×330; Minimalista: 560×240; ou o que você definiu no editor). O fundo já é transparente; não precisa de CSS.
+4. **Largura/Altura** = tamanho do widget publicado (aparece em Temas ao escolher o formato; ex.: Completo 820×480, Faixa larga 920×320). O fundo já é transparente; não precisa de CSS.
 5. Marque **Controlar áudio pelo OBS** para a música aparecer no mixer.
 6. Se a música deve continuar em outras cenas, desmarque **Desligar a fonte quando não estiver visível**. Para pausar quando a fonte some, ligue "Pausar quando a fonte for ocultada no OBS" em **Permissões e regras** (usa o evento `obsSourceVisibleChanged` do OBS).
 7. Teste: mande `!musica <link>` no chat ou use o **Simulador** na página Fila. O painel mostra "No ar" quando o widget conecta.

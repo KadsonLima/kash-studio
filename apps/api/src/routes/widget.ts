@@ -26,7 +26,7 @@ export function widgetRoutes(app: FastifyInstance, ctx: AppCtx) {
     const r = DesignSchema.safeParse(body);
     if (!r.success) throw new HttpError(400, r.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).slice(0, 5).join('; '));
     const ids = [...new Set(r.data.components.map(c => c.props.assetId).filter((x): x is string => !!x))];
-    if (ids.length && (await db.asset.count({ where: { userId, id: { in: ids } } })) !== ids.length) throw new HttpError(400, 'imagem que não é sua no design');
+    if (ids.length && (await db.asset.count({ where: { userId, id: { in: ids } } })) !== ids.length) throw new HttpError(400, 'o visual usa uma imagem que não está mais nos seus arquivos: troque ou remova essa imagem no editor');
     return r.data;
   }
 

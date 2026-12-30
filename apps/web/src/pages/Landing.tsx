@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Twitch } from '../shell/brand.tsx';
-import { THEMES, THEME_IDS, buildPreset, type Notice, type PublicState, type ThemeId } from '@kash/contracts';
+import { PRESENTATIONS, PRESENTATION_IDS, THEMES, THEME_IDS, buildPreset, type Notice, type PublicState, type ThemeId } from '@kash/contracts';
 import { useSession } from '../lib/session.tsx';
 import { Mark } from '../shell/Logo.tsx';
 import { WidgetPreview } from '../shell/music.tsx';
@@ -16,6 +16,9 @@ const SCRIPT: { user: string; color: string; text: string; apply: (s: PublicStat
   { user: 'xandao', color: '#c3a1ff', text: '!pular', apply: s => [{ ...s, votes: { count: 2, needed: 3 } }, ''] },
   { user: 'bia.gg', color: '#ff6675', text: '!pular', apply: s => [{ ...s, current: s.queue[0] ?? null, queue: s.queue.slice(1), playId: s.playId + 1, votes: { count: 0, needed: 3 } }, '⏭️ O chat votou e pulou a música'] },
 ];
+
+// the gallery pairs each colour with a different shape
+const shapeOf = (i: number) => buildPreset('classic', PRESENTATION_IDS[i]).canvas;
 
 function useDemo() {
   const [state, setState] = useState<PublicState>({ ...sampleState('idle'), lyrics: null });
@@ -49,6 +52,7 @@ export default function Landing() {
       <Mark /><span className="display text-lg">Kash Studio</span>
       <nav className="ml-auto flex items-center gap-5 text-sm text-mute">
         <a href="#como" className="hidden hover:text-ink sm:inline">Como funciona</a><a href="#temas" className="hidden hover:text-ink sm:inline">Temas</a><a href="#faq" className="hidden hover:text-ink sm:inline">Dúvidas</a>
+        <a href="/rp/" className="rounded-lg border border-line px-3 py-1.5 text-ink hover:border-accent">Jamaica RP</a>
         <Link to={me ? '/dashboard' : '/login'} className="text-ink hover:text-accent">{me ? 'Painel' : 'Entrar'}</Link>
       </nav>
     </header>
@@ -67,7 +71,7 @@ export default function Landing() {
         </div>
         <div className="checker relative rounded-xl p-4 sm:p-6">
           <WidgetPreview design={buildPreset(theme, 'full')} state={demo.state} progress={demo.progress} notices={demo.notices} />
-          <div className="absolute right-3 bottom-3 flex gap-1 rounded-lg bg-black/60 p-1 backdrop-blur" role="radiogroup" aria-label="Tema da demonstração">
+          <div className="mt-4 flex flex-wrap gap-1 rounded-lg bg-black/60 p-1" role="radiogroup" aria-label="Tema da demonstração">
             {THEME_IDS.map(t => <button key={t} role="radio" aria-checked={theme === t} onClick={() => setTheme(t)} className={`rounded-md px-3 py-1 text-xs ${theme === t ? 'bg-white text-black' : 'text-white/80 hover:text-white'}`}>{THEMES[t].name}</button>)}
           </div>
         </div>
@@ -79,7 +83,7 @@ export default function Landing() {
       <div className="mx-auto grid max-w-6xl gap-10 px-5 py-20 md:grid-cols-3">
         <h2 className="display text-4xl md:col-span-3">Como funciona</h2>
         {[['Entre com a Twitch', 'O Kash pede só o necessário: ler e responder no seu chat. Mais nada.'],
-          ['Escolha e ajuste o visual', 'Comece por um tema e mexa em cada pedaço no editor: posição, cores, fontes, avatares em GIF.'],
+          ['Escolha e ajuste o visual', 'São 9 formatos e 9 cores. Comece por um e mexa em cada pedaço no editor: posição, cores, fontes, avatares em GIF.'],
           ['Cole a URL no OBS', 'Uma fonte de navegador, uma vez. Depois, cada mudança que você publica aparece na hora na live.']].map(([t, d], i) =>
           <div key={t}><span className="display text-5xl text-accent">{i + 1}</span><h3 className="mt-3 text-lg font-semibold">{t}</h3><p className="mt-1 text-mute">{d}</p></div>)}
       </div>
@@ -100,10 +104,10 @@ export default function Landing() {
 
     <section id="temas" className="border-t border-line">
       <div className="mx-auto max-w-6xl px-5 py-20">
-        <h2 className="display text-4xl">Três temas para começar</h2>
-        <div className="mt-10 grid gap-6 md:grid-cols-3">{THEME_IDS.map(t => <figure key={t}>
-          <div className="checker rounded-xl p-3"><WidgetPreview design={buildPreset(t, 'compact')} state={sampleState()} progress={{ position: 80, duration: 214 }} /></div>
-          <figcaption className="mt-3"><b>{THEMES[t].name}</b><span className="block text-sm text-mute">{THEMES[t].description}</span></figcaption>
+        <h2 className="display text-4xl">Nove cores, nove formatos</h2>
+        <div className="mt-10 grid gap-6 md:grid-cols-3">{THEME_IDS.map((t, i) => <figure key={t}>
+          <div className="checker flex h-72 items-center justify-center rounded-xl p-3"><div className="w-full" style={{ maxWidth: 264 * shapeOf(i).width / shapeOf(i).height }}><WidgetPreview design={buildPreset(t, PRESENTATION_IDS[i])} state={sampleState()} progress={{ position: 80, duration: 214 }} /></div></div>
+          <figcaption className="mt-3"><b>{THEMES[t].name} · {PRESENTATIONS[PRESENTATION_IDS[i]].name}</b><span className="block text-sm text-mute">{THEMES[t].description}</span></figcaption>
         </figure>)}</div>
       </div>
     </section>

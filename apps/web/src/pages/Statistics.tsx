@@ -26,7 +26,7 @@ export default function Statistics() {
   const live = useLive();
   const { control } = useControl();
   const [range, setRange] = useState<Range>('7d');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = new Date().toLocaleDateString('sv');  // YYYY-MM-DD in local time
   const [from, setFrom] = useState(today), [to, setTo] = useState(today);
   const [s, setS] = useState<Stats | null>(null);
   useEffect(() => {

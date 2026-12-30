@@ -2,22 +2,21 @@ import { useEffect, useState } from 'react';
 import { MonitorPlay, Music } from 'lucide-react';
 import { Twitch, Youtube } from '../shell/brand.tsx';
 import { api } from '../lib/api.ts';
+import { useLive } from '../lib/session.tsx';
+import { chatLabel } from '../shell/twitchStatus.tsx';
 import { Button, Card, PageHeader, Pill, Spinner, Toggle, useAction } from '../shell/ui.tsx';
 import { Link } from 'react-router-dom';
 
 interface Info { twitch: { configured: boolean; linked: boolean; chatEnabled: boolean; chatReplies: boolean; status: string; scopes: string[] }; youtube: { searchByName: boolean; playlists: boolean } }
-const STATUS: Record<string, [string, 'ok' | 'live' | 'mute']> = {
-  connected: ['Conectado', 'ok'], disconnected: ['Desconectado', 'mute'], reconnecting: ['Reconectando…', 'mute'],
-  'error:subscribe': ['Erro ao assinar o chat', 'live'], 'error:token': ['Login expirado: entre de novo', 'live'], 'error:revoked': ['Acesso revogado na Twitch', 'live'],
-};
 
 export default function Integrations() {
   const { run, busy } = useAction();
+  const live = useLive();
   const [i, setI] = useState<Info | null>(null);
   const load = () => api<Info>('/api/integrations').then(setI);
   useEffect(() => { void load(); const t = setInterval(load, 10_000); return () => clearInterval(t); }, []);
   if (!i) return <Spinner />;
-  const tw = i.twitch, [label, tone] = STATUS[tw.status] ?? [tw.status, 'mute'];
+  const tw = i.twitch, [label, tone] = chatLabel(tw.chatEnabled && live.connected ? live.chat : tw.status);
   const setChat = (p: Partial<Pick<Info['twitch'], 'chatEnabled' | 'chatReplies'>>) => run('chat', () => api('/api/integrations/twitch', { method: 'PUT', body: { chatEnabled: tw.chatEnabled, chatReplies: tw.chatReplies, ...p } }).then(load));
 
   return <>

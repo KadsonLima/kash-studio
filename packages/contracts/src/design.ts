@@ -13,8 +13,13 @@ export const FONTS = ['Inter', 'Barlow Semi Condensed', 'Bebas Neue', 'Orbitron'
 export const COMPONENT_TYPES = [
   'panel', 'video', 'cover', 'status', 'title', 'artist', 'requester', 'progress', 'time', 'votes',
   'queueCount', 'upNext', 'ranking', 'lyrics', 'commands', 'notifications', 'image', 'text',
+  'avatar', 'requesterStats',
 ] as const;
 export type ComponentType = (typeof COMPONENT_TYPES)[number];
+
+/** ready-made shapes of the widget (themes.ts builds them) */
+export const PRESENTATION_IDS = ['full', 'wide', 'vertical', 'spotlight', 'cinema', 'queue', 'footer', 'compact', 'minimal'] as const;
+export type Presentation = (typeof PRESENTATION_IDS)[number];
 
 export const ANIMATIONS = ['none', 'fade', 'slide-up', 'slide-left', 'zoom'] as const;
 
@@ -86,7 +91,7 @@ export type WidgetComponent = z.infer<typeof ComponentSchema>;
 export const DesignSchema = z.object({
   version: z.literal(1),
   themeId: z.string().max(40),
-  presentation: z.enum(['full', 'compact', 'minimal', 'custom']),
+  presentation: z.enum([...PRESENTATION_IDS, 'custom']),
   canvas: z.object({ width: z.number().int().min(200).max(3840), height: z.number().int().min(200).max(2160) }),
   palette: z.object({ accent: hex, accent2: hex, text: hex, dim: hex, bg: hex, surface: hex }),
   states: z.object({

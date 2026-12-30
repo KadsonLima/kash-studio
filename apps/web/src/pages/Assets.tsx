@@ -56,7 +56,7 @@ export default function Assets() {
             <select aria-label="Categoria" value={a.category} onChange={e => run('cat', () => api(`/api/assets/${a.id}`, { method: 'PATCH', body: { category: e.target.value } }).then(load))} className="min-w-0 flex-1 rounded bg-bg px-1 py-0.5 text-xs text-mute">
               {Object.entries(CATS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
-            <button aria-label="Excluir" onClick={() => confirm(`Excluir "${a.name}"? Componentes que usam esta imagem ficam vazios.`) && run('del', () => api(`/api/assets/${a.id}`, { method: 'DELETE' }).then(load))} className="p-1 text-mute hover:text-live"><Trash2 size={14} /></button>
+            <button aria-label="Excluir" onClick={() => confirm(`Excluir "${a.name}"?`) && run('del', () => api(`/api/assets/${a.id}`, { method: 'DELETE' }).then(load))} className="p-1 text-mute hover:text-live"><Trash2 size={14} /></button>
           </div>
           <p className="text-[11px] text-mute">{a.width}×{a.height} · {(a.size / 1024).toFixed(0)} KB</p>
         </div>

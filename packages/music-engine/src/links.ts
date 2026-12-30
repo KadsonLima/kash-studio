@@ -18,8 +18,9 @@ export function spotifyTrackId(txt: string): string | null {
 
 export const isSpotifyCollection = (txt: string) => /spotify\.com\/(?:intl-[\w-]+\/)?(?:playlist|album)\//i.test(txt);
 
-// anything that looks like a link but isn't one we understand is rejected instead of searched
-export const looksLikeLink = (txt: string) => /https?:\/\/|youtu|spotify/i.test(txt);
+// anything that looks like a link but isn't one we understand is rejected instead of searched.
+// Only addresses count: "youtube rewind" is a song name
+export const looksLikeLink = (txt: string) => /https?:\/\/|youtu\.be|youtube\.com|spotify\.(?:com|link)|spotify:\w+:/i.test(txt);
 
 // a bare id pasted as the fallback playlist (PL..., OL..., etc.)
 export const bareListId = (txt: string) => (/^[\w-]{10,64}$/.test(txt.trim()) ? txt.trim() : null);

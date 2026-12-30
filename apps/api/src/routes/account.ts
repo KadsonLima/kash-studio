@@ -49,7 +49,9 @@ export function accountRoutes(app: FastifyInstance, ctx: AppCtx) {
   app.get('/api/dashboard', async req => {
     const u = requireUser(req);
     const r = await runtimes.get(u.id);
-    const since = new Date(); since.setHours(0, 0, 0, 0);
+    // midnight where the streamer is (the browser sends it); the server runs in UTC
+    const q = z.object({ since: z.coerce.date().optional() }).parse(req.query);
+    const since = q.since ?? new Date(new Date().setHours(0, 0, 0, 0));
     const where = { userId: u.id, at: { gte: since } };
     const [requests, people, recent, tw] = await Promise.all([
       db.musicEvent.count({ where: { ...where, type: 'music.requested' } }),

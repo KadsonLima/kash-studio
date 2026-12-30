@@ -26,7 +26,8 @@ export default function Queue() {
     const from = queue.findIndex(t => t.key === e.active.id), to = queue.findIndex(t => t.key === e.over!.id);
     const keys = arrayMove(queue, from, to).map(t => t.key);
     live.setState({ ...live.state!, queue: arrayMove(queue, from, to) });  // optimistic
-    void run('order', () => set(api('/api/music/queue/order', { method: 'PUT', body: { keys } })));
+    void run('order', () => set(api('/api/music/queue/order', { method: 'PUT', body: { keys } }))
+      .catch(async e => { live.setState(await api('/api/music/state')); throw e; }));  // not accepted: show the real order again
   };
   const act = (t: PublicTrack, op: 'remove' | 'top' | 'play') => run(op + t.key, () => set(api(`/api/music/queue/${t.key}/${op}`, { method: 'POST' })));
 

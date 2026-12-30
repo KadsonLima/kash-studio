@@ -1,6 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { resolveColor, type Notice, type PublicState, type WidgetComponent, type WidgetDesign } from '@kash/contracts';
 import { mmss } from '../lib/api.ts';
+import { splitTitle, tidyTitle } from './title.ts';
 
 // One renderer for the editor canvas, the theme gallery, the landing demo and the OBS overlay.
 // Everything comes from validated structured data; nothing user-supplied is ever injected as HTML or CSS text.
@@ -21,6 +22,9 @@ function rgba(hex: string, a: number) {
   const n = parseInt(hex.slice(1, 7), 16);
   return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 }
+
+/** parts with nothing to show right now: their background must not stay behind as an empty strip */
+const isEmpty = (c: WidgetComponent, s: PublicState) => (c.type === 'lyrics' && !s.lyrics?.length) || (c.type === 'ranking' && !s.ranking.length);
 
 export function isShown(c: WidgetComponent, state: PublicState) {
   if (!c.visible) return false;
@@ -79,10 +83,15 @@ function Content({ c, ctx }: { c: WidgetComponent; ctx: RenderCtx }) {
       return <div className="kw-clamp" style={clamp(1)}><span className={cur && !s.paused ? 'kw-pulse' : ''}>{mark}</span>{label}</div>;
     }
     case 'title':
-      return <div key={cur?.key} className={`kw-clamp kw-enter-${c.enter}`} style={clamp(c.text.maxLines)}>{cur ? cur.title || 'Carregando…' : d.states.idleTitle}</div>;
+      return <div key={cur?.key} className={`kw-clamp kw-enter-${c.enter}`} style={clamp(c.text.maxLines)}>{cur ? (d.components.some(x => x.type === 'artist' && x.visible) ? splitTitle(cur.title).song : tidyTitle(cur.title)) || 'Carregando…' : d.states.idleTitle}</div>;
     case 'artist': {
-      const artist = cur?.title.includes(' - ') ? cur.title.split(' - ')[0] : '';
-      return <div className="kw-clamp" style={clamp(c.text.maxLines)}>{artist}</div>;
+      return <div className="kw-clamp" style={clamp(c.text.maxLines)}>{cur ? splitTitle(cur.title).artist : ''}</div>;
+    }
+    case 'avatar':
+      return <div style={{ display: 'grid', placeItems: 'center', height: '100%', fontSize: Math.min(c.w, c.h) * 0.45, lineHeight: 1 }}>{cur?.requester ? [...cur.requester.name][0].toUpperCase() : '♪'}</div>;
+    case 'requesterStats': {
+      const at = cur?.requester ? s.ranking.findIndex(r => r.name === cur.requester!.name) : -1;
+      return at < 0 ? null : <div className="kw-clamp" style={clamp(1)}>{s.ranking[at].count} {s.ranking[at].count === 1 ? 'pedido' : 'pedidos'} · {at + 1}º no ranking</div>;
     }
     case 'requester':
       return <div key={cur?.key} className={`kw-clamp kw-enter-${c.enter}`} style={clamp(c.text.maxLines)}>
@@ -112,7 +121,7 @@ function Content({ c, ctx }: { c: WidgetComponent; ctx: RenderCtx }) {
     case 'upNext':
       return <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
         {s.queue.slice(0, c.props.count ?? 3).map((t, i) => (
-          <div key={t.key} className="kw-clamp" style={clamp(1)}><H c={c} p={p}>{i + 1}.</H> {t.title || t.videoId}{t.requester && <span style={{ opacity: .7 }}> · @{t.requester.name}</span>}</div>
+          <div key={t.key} className="kw-clamp" style={clamp(1)}><H c={c} p={p}>{i + 1}.</H> {tidyTitle(t.title) || t.videoId}{t.requester && <span style={{ opacity: .7 }}> · @{t.requester.name}</span>}</div>
         ))}
         {!s.queue.length && <div style={{ opacity: .6 }}>Nada na fila</div>}
       </div>;
@@ -191,7 +200,7 @@ export function WidgetCanvas({ ctx, playerHost, scale = 1 }: { ctx: RenderCtx; p
   const hidden = d.states.hideWhenIdle && !state.current && !ctx.editor;
   return (
     <div className="kw-canvas" style={{ position: 'relative', width: d.canvas.width, height: d.canvas.height, transform: scale !== 1 ? `scale(${scale})` : undefined, transformOrigin: '0 0', opacity: hidden ? 0 : 1 }}>
-      {d.components.map((c, i) => isShown(c, state) && (c.type !== 'video' || !playerHost) && (
+      {d.components.map((c, i) => isShown(c, state) && (ctx.editor || !isEmpty(c, state)) && (c.type !== 'video' || !playerHost) && (
         <div key={c.id} style={frameStyle(c, i + 1)} className={c.enter !== 'none' && c.type !== 'title' && c.type !== 'requester' ? `kw-enter-${c.enter}` : ''}>
           <ComponentBody c={c} ctx={ctx} />
         </div>

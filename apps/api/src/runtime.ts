@@ -1,12 +1,12 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type WebSocket from 'ws';
-import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type WidgetDesign } from '@kash/contracts';
+import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatStatus, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type WidgetDesign } from '@kash/contracts';
 import { MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
 import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
 import type { Env } from './env.ts';
 
-export interface Client { ws: WebSocket; kind: 'overlay' | 'dashboard'; role?: 'player' | 'mirror' }
+export interface Client { ws: WebSocket; kind: 'overlay' | 'dashboard'; role?: 'player' | 'mirror'; id?: string }  // id: one per open overlay page, kept across reconnects
 
 export interface Deps { db: PrismaClient; env: Env; resolver: Resolver; twitch: TwitchApi; log: (m: string, x?: unknown) => void }
 
@@ -25,7 +25,10 @@ export class ChannelRuntime {
   clients = new Set<Client>();
   chat: EventSubChat | null = null;
   chatReplies = false;
+  chatStatus: ChatStatus = 'disconnected';
   private saveTimer: NodeJS.Timeout | null = null;
+  private statusWrite: Promise<unknown> = Promise.resolve();
+  private watch: NodeJS.Timeout | null = null;
   private lastProgress = { playId: -1, position: 0 };
 
   constructor(readonly userId: string, readonly login: string, private twitchId: string, private d: Deps) {}
@@ -55,15 +58,17 @@ export class ChannelRuntime {
     const f = this.engine.settings.fallback;
     if (!f.enabled || !f.playlistId) return this.engine.setFallback([]);
     const pl = await this.d.db.playlist.findFirst({ where: { id: f.playlistId, userId: this.userId } });
-    const ids = ((pl?.items ?? []) as { videoId: string }[]).map(i => i.videoId);
+    const ids = ((pl?.items ?? []) as { videoId: string; title?: string }[]).map(i => ({ videoId: i.videoId, title: i.title }));
     if (f.shuffle) for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     this.engine.setFallback(ids);
   }
 
   async saveSettings(s: MusicSettings) {
-    await this.d.db.channel.update({ where: { userId: this.userId }, data: { settings: s as unknown as Prisma.InputJsonValue } });
+    const before = JSON.stringify(this.engine.settings.fallback);
+    // engine first: a change made elsewhere while the database writes must build on these settings, not be lost
     this.engine.updateSettings(structuredClone(s));
-    await this.loadFallback();
+    await this.flush(true);
+    if (JSON.stringify(s.fallback) !== before) await this.loadFallback();  // other settings must not reshuffle the lap
     this.logEvent('settings.updated', {});
   }
 
@@ -71,13 +76,13 @@ export class ChannelRuntime {
     if (this.saveTimer) return;
     this.saveTimer = setTimeout(() => { this.saveTimer = null; void this.flush(); }, 300);
   }
-  async flush() {
+  async flush(strict = false) {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
     const settings = this.engine.settings;
     await this.d.db.channel.update({ where: { userId: this.userId }, data: {
       state: this.engine.snapshot() as unknown as Prisma.InputJsonValue,
       settings: settings as unknown as Prisma.InputJsonValue,  // requestsOpen is toggled through the engine
-    } }).catch(e => this.d.log('save state failed', String(e)));
+    } }).catch(e => { if (strict) throw e; this.d.log('save state failed', String(e)); });
   }
 
   private logEvent(type: string, data: Record<string, unknown>) {
@@ -103,23 +108,36 @@ export class ChannelRuntime {
 
   /** first overlay is the player; others mirror (no second audio stream, no double reports) */
   attach(c: Client, design: WidgetDesign | null) {
-    if (c.kind === 'overlay') c.role = [...this.clients].some(x => x.role === 'player') ? 'mirror' : 'player';
+    if (c.kind === 'overlay') {
+      // the same page coming back after a network drop: its old socket may still look open. Take over its place,
+      // otherwise the page that is playing would become a mirror of a dead one
+      const old = c.id ? [...this.clients].find(x => x.kind === 'overlay' && x.id === c.id) : undefined;
+      const wasPlayer = old?.role === 'player';
+      if (old) { this.clients.delete(old); old.role = undefined; old.ws.terminate(); }
+      c.role = !wasPlayer && [...this.clients].some(x => x.role === 'player') ? 'mirror' : 'player';
+    }
     this.clients.add(c);
-    if (c.role === 'player') { this.engine.setPlayerConnected(true); this.logEvent('widget.connected', {}); }
-    c.ws.send(JSON.stringify({ type: 'hello', role: c.role ?? 'dashboard', state: this.state(), design, assetBase: '/media/' } satisfies ServerMessage));
+    if (c.role === 'player' && !this.engine.playerConnected) { this.engine.setPlayerConnected(true); this.logEvent('widget.connected', {}); }
+    if (c.role === 'player') this.watch ??= setInterval(() => this.engine.checkStuck(), 10_000).unref();
+    c.ws.send(JSON.stringify({ type: 'hello', role: c.role ?? 'dashboard', position: this.position(), state: this.state(), design, assetBase: '/media/' } satisfies ServerMessage));
+    if (c.kind === 'dashboard') c.ws.send(JSON.stringify({ type: 'chat', status: this.chatStatus } satisfies ServerMessage));
   }
   detach(c: Client) {
     this.clients.delete(c);
     if (c.role !== 'player') return;
     const next = [...this.clients].find(x => x.kind === 'overlay');
-    if (next) { next.role = 'player'; next.ws.send(JSON.stringify({ type: 'role', role: 'player' } satisfies ServerMessage)); }
-    else { this.engine.setPlayerConnected(false); this.logEvent('widget.disconnected', {}); }
+    if (next) { next.role = 'player'; next.ws.send(JSON.stringify({ type: 'role', role: 'player', position: this.position() } satisfies ServerMessage)); }
+    else { this.stopWatch(); this.engine.setPlayerConnected(false); this.logEvent('widget.disconnected', {}); }
   }
+  private stopWatch() { if (this.watch) clearInterval(this.watch); this.watch = null; }
+  /** where the current track is, as far as the last player told us */
+  private position() { return this.lastProgress.playId === this.engine.publicState().playId ? this.lastProgress.position : 0; }
   progress(playId: number, position: number, duration: number) {
     if (playId !== this.engine.publicState().playId) return;
     this.lastProgress = { playId, position };
     const m = JSON.stringify({ type: 'progress', playId, position, duration } satisfies ServerMessage);
     for (const c of this.clients) if (c.role !== 'player' && c.ws.readyState === 1) c.ws.send(m);
+    this.engine.playerProgress(playId, position);
   }
   closeOverlays() {
     for (const c of this.clients) if (c.kind === 'overlay') { c.ws.send(JSON.stringify({ type: 'revoked' } satisfies ServerMessage)); c.ws.close(4001, 'revoked'); }
@@ -142,12 +160,22 @@ export class ChannelRuntime {
       api: this.d.twitch, broadcasterId: this.twitchId,
       getToken: f => this.token(f),
       onMessage: m => void this.engine.handleChat({ login: m.login, name: m.name, roles: m.roles }, m.text).catch(e => this.d.log('chat command failed', String(e))),
-      onStatus: status => void this.d.db.twitchAccount.update({ where: { userId: this.userId }, data: { status } }).catch(() => {}),
+      onStatus: status => this.setChatStatus(status),
       log: this.d.log,
     });
     this.chat.start();
   }
   stopChat() { this.chat?.stop(); this.chat = null; }
+  /** after a new Twitch login: don't wait for the slow retry, and replace a chat stopped by a revocation */
+  restartChat() { this.stopChat(); this.startChat(); }
+
+  private setChatStatus(status: ChatStatus) {
+    if (status === this.chatStatus) return;
+    this.chatStatus = status;
+    this.broadcast({ type: 'chat', status }, 'dashboard');
+    // one write at a time, in order: a late 'reconnecting' must not overwrite 'connected'
+    this.statusWrite = this.statusWrite.then(() => this.d.db.twitchAccount.updateMany({ where: { userId: this.userId }, data: { status } })).catch(() => {});
+  }
 
   private async say(text: string) {
     try {
@@ -156,7 +184,7 @@ export class ChannelRuntime {
     } catch (e) { this.d.log('send chat failed', String(e)); }
   }
 
-  async shutdown() { this.stopChat(); await this.flush(); }
+  async shutdown() { this.stopWatch(); this.stopChat(); await this.statusWrite; await this.flush(); }
 }
 
 /** One runtime per channel, created on demand and kept while the process lives. */

@@ -3,12 +3,15 @@ import { COMMAND_IDS } from '@kash/contracts';
 import { isSpotifyCollection, looksLikeLink, spotifyTrackId, youtubePlaylistId, youtubeVideoId } from './links.ts';
 import { wantsLyrics } from './lyrics.ts';
 
-export interface VideoInfo { title: string; durationSec?: number }
+export interface VideoInfo { title: string; durationSec?: number; live?: boolean }
+/** the feature is not configured on this server */
 export class SearchUnavailable extends Error {}
+/** configured, but it did not answer (quota used up, YouTube down): says nothing about the song */
+export class SearchFailed extends Error {}
 
 // everything that touches the network lives behind this, so the engine stays pure and testable
 export interface Resolver {
-  /** null = no result; throws SearchUnavailable when name search is not configured */
+  /** null = no result; throws SearchUnavailable when name search is not configured, SearchFailed when it did not answer */
   search(query: string): Promise<{ videoId: string } | null>;
   /** per id: info, null = cannot be embedded/removed/private; ids missing from the map are unknown (allowed) */
   videos(ids: string[]): Promise<Map<string, VideoInfo | null>>;
@@ -18,9 +21,11 @@ export interface Resolver {
   lyrics(title: string, durationSec: number): Promise<[number, string][] | null>;
 }
 
+export interface FallbackItem { videoId: string; title?: string }
+
 export interface Actor { login: string; name: string; roles: Set<Role> }
 
-export interface Track extends PublicTrack { priority?: boolean }
+export interface Track extends PublicTrack { priority?: boolean; counted?: boolean }  // counted: already in the ranking
 
 export interface Snapshot {
   queue: Track[];
@@ -50,6 +55,10 @@ export interface EngineOptions {
 }
 
 const HISTORY = 20;
+/** a playing track whose position does not move for this long is stuck (ads and slow networks take less) */
+export const STUCK_MS = 90_000;
+// after this many in a row the player is the problem (e.g. autoplay blocked), not the songs: stop eating the queue
+const MAX_STUCK_IN_A_ROW = 2;
 let keySeq = 0;
 const newKey = () => `${Date.now().toString(36)}${(++keySeq).toString(36)}`;
 export const emptySnapshot = (): Snapshot =>
@@ -61,7 +70,9 @@ export class MusicEngine {
   private votes = new Set<string>();
   private lyrics: [number, string][] | null = null;
   private cooldowns = new Map<string, number>();
-  private fallback: string[] = [];
+  private fallback: FallbackItem[] = [];
+  private beat = { position: -1, at: 0 };
+  private stuckInRow = 0;
   private noticeSeq = 0;
   playerConnected = false;
   private readonly channel: string;
@@ -76,6 +87,7 @@ export class MusicEngine {
     this.fx = o.effects;
     this.now = o.now ?? Date.now;
     this.s = o.snapshot ? structuredClone(o.snapshot) : emptySnapshot();
+    this.beat.at = this.now();
   }
 
   snapshot(): Snapshot { return structuredClone(this.s); }
@@ -195,6 +207,7 @@ export class MusicEngine {
       }
     } catch (e) {
       if (e instanceof SearchUnavailable) return fail('a busca por nome está desligada aqui, manda o link do YouTube');
+      if (e instanceof SearchFailed) return fail('a busca do YouTube não respondeu agora. Manda o link do YouTube que funciona');
       throw e;
     }
 
@@ -202,6 +215,7 @@ export class MusicEngine {
     if (info === null) return fail('esse vídeo não pode ser tocado aqui');
     const title = info?.title ?? '';
     if (rules.blockedVideos.includes(videoId) || this.hitsKeyword(title)) return fail('essa música está bloqueada aqui');
+    if (info?.live) return fail('transmissão ao vivo não dá pra pedir, só música com fim');
     if (info?.durationSec !== undefined) {
       if (info.durationSec > rules.maxDurationSec) return fail(`essa passa de ${Math.round(rules.maxDurationSec / 60)} min`);
       if (info.durationSec < rules.minDurationSec) return fail(`essa é curta demais (mínimo ${rules.minDurationSec}s)`);
@@ -237,7 +251,7 @@ export class MusicEngine {
     const room = slots();
     for (const id of candidates) {
       const info = infos.get(id);
-      if (fresh.length >= room || info === null || taken.has(id)) continue;
+      if (fresh.length >= room || info === null || info?.live || taken.has(id)) continue;
       if (info?.durationSec !== undefined && (info.durationSec > rules.maxDurationSec || info.durationSec < rules.minDurationSec)) continue;
       if (info && this.hitsKeyword(info.title)) continue;
       fresh.push({ key: newKey(), videoId: id, title: info?.title ?? '', requester: { login: a.login, name: a.name }, source: 'playlist', groupId });
@@ -273,17 +287,28 @@ export class MusicEngine {
   }
 
   // ───────────── playback ─────────────
-  setFallback(ids: string[]) {
-    this.fallback = ids;
-    if (this.s.fallbackIndex >= ids.length) this.s.fallbackIndex = 0;
-    if (!this.s.current && ids.length && this.settings.fallback.enabled) this.next('finished');
+  setFallback(items: FallbackItem[]) {
+    this.fallback = items;
+    if (this.s.fallbackIndex >= items.length) this.s.fallbackIndex = 0;
+    if (!this.s.current && items.length && this.settings.fallback.enabled) this.next('finished');
   }
 
   private nextFallback(): Track | null {
     if (!this.settings.fallback.enabled || !this.fallback.length) return null;
-    const videoId = this.fallback[this.s.fallbackIndex++ % this.fallback.length];
-    this.s.fallbackIndex %= this.fallback.length;
-    return { key: newKey(), videoId, title: '', requester: null, source: 'fallback' };
+    for (let tries = this.fallback.length; tries > 0; tries--) {
+      const { videoId, title = '' } = this.fallback[this.s.fallbackIndex % this.fallback.length];
+      this.s.fallbackIndex = (this.s.fallbackIndex + 1) % this.fallback.length;
+      if (this.settings.rules.blockedVideos.includes(videoId) || this.hitsKeyword(title)) continue;
+      return { key: newKey(), videoId, title, requester: null, source: 'fallback' };
+    }
+    return null;
+  }
+
+  /** drops a video from the fallback lap without losing the place of the ones after it */
+  private dropFallback(videoId: string) {
+    const before = this.fallback.slice(0, this.s.fallbackIndex).filter(f => f.videoId === videoId).length;
+    this.fallback = this.fallback.filter(f => f.videoId !== videoId);
+    this.s.fallbackIndex = this.fallback.length ? (this.s.fallbackIndex - before) % this.fallback.length : 0;
   }
 
   /** move to the next track. reason only tags the event of the track that is leaving */
@@ -303,9 +328,11 @@ export class MusicEngine {
     this.s.playId++;
     this.votes.clear();
     this.lyrics = null;
+    this.beat = { position: -1, at: this.now() };
     if (t && t.source !== 'fallback') {
       // counts when the track starts, not on request, so request-and-remove does not climb the ranking (legacy rule)
-      if (t.requester && t.requester.login !== this.channel && t.source !== 'panel') {
+      if (t.requester && t.requester.login !== this.channel && t.source !== 'panel' && !t.counted) {
+        t.counted = true;  // going back to it does not count again
         const r = (this.s.ranking[t.requester.login] ??= { name: t.requester.name, count: 0 });
         r.name = t.requester.name; r.count++;
       }
@@ -366,6 +393,7 @@ export class MusicEngine {
   setPaused(p: boolean) {
     if (!this.s.current || this.s.paused === p) return;
     this.s.paused = p;
+    this.beat.at = this.now();
     this.fx.event(p ? 'music.paused' : 'music.resumed', {});
     this.changed();
   }
@@ -435,18 +463,41 @@ export class MusicEngine {
       if (lines?.length && playId === this.s.playId) { this.lyrics = lines; this.changed(); }
     }
   }
+  /** the player's position, about once a second */
+  playerProgress(playId: number, position: number) {
+    const cur = this.s.current;
+    if (playId !== this.s.playId || !cur) return;
+    if (Math.abs(position - this.beat.position) > 0.2) {
+      if (this.beat.position >= 0) this.stuckInRow = 0;  // it really moved, so the player works
+      this.beat = { position, at: this.now() };
+    }
+    // livestreams that got past the request check (no API key) never end by themselves
+    const max = this.settings.rules.maxDurationSec;
+    if (cur.source !== 'fallback' && position > max + 30) {
+      this.say('error', `⏱️ Passou de ${Math.round(max / 60)} min, pulando`);
+      this.next('skipped');
+    }
+  }
+  /** called every few seconds while a player is connected: skips a track that is not moving */
+  checkStuck() {
+    if (!this.s.current || this.s.paused || !this.playerConnected) { this.beat.at = this.now(); return; }
+    if (this.now() - this.beat.at < STUCK_MS || this.stuckInRow >= MAX_STUCK_IN_A_ROW) return;
+    this.stuckInRow++;
+    this.say('error', '⏭️ A música travou, pulando');
+    this.next('failed');
+  }
   playerEnded(playId: number) { if (playId === this.s.playId && this.s.current) this.next('finished'); }
   playerError(playId: number) {
     const cur = this.s.current;
     if (playId !== this.s.playId || !cur) return;
     // drop it from the fallback list so a blocked video does not come back every lap
-    if (cur.source === 'fallback') this.fallback = this.fallback.filter(id => id !== cur.videoId);
+    if (cur.source === 'fallback') this.dropFallback(cur.videoId);
     else this.say('error', '⚠️ Esse vídeo não deixa tocar fora do YouTube, pulando');
     this.next('failed');
   }
   playerPaused(playId: number, paused: boolean) { if (playId === this.s.playId) this.setPaused(paused); }
 
-  setPlayerConnected(on: boolean) { if (this.playerConnected !== on) { this.playerConnected = on; this.changed(); } }
+  setPlayerConnected(on: boolean) { if (this.playerConnected !== on) { this.playerConnected = on; this.beat.at = this.now(); this.changed(); } }
 
   private changed() { this.fx.changed(); }
 }

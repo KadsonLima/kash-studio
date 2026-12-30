@@ -31,13 +31,26 @@ export interface PublicState {
   pauseWhenHidden: boolean;
 }
 
+// 'error:*' stays until the chat really connects again, so the panel can explain the cause and the fix
+export const CHAT_STATUSES = [
+  'connected', 'reconnecting', 'disconnected',
+  'error:config',      // Twitch refuses the app's client id/secret: only the server operator can fix it
+  'error:token',       // the streamer's login is no longer valid: log in again
+  'error:permission',  // the login lacks the chat permission: log in again
+  'error:revoked',     // the streamer removed the app at Twitch: log in again
+  'error:subscribe',   // Twitch unreachable or refusing for another reason: we keep trying
+] as const;
+export type ChatStatus = (typeof CHAT_STATUSES)[number];
+
 export type ServerMessage =
-  | { type: 'hello'; role: 'player' | 'mirror' | 'dashboard'; state: PublicState; design: WidgetDesign | null; assetBase: string }
+  | { type: 'hello'; role: 'player' | 'mirror' | 'dashboard'; position: number; state: PublicState;  // position: where the current track is, so a reloaded overlay resumes
+      design: WidgetDesign | null; assetBase: string }
   | { type: 'state'; state: PublicState }
   | { type: 'design'; design: WidgetDesign }
-  | { type: 'role'; role: 'player' | 'mirror' }
+  | { type: 'role'; role: 'player' | 'mirror'; position: number }
   | { type: 'progress'; playId: number; position: number; duration: number }
   | { type: 'notice'; notice: Notice }
+  | { type: 'chat'; status: ChatStatus }  // dashboards only
   | { type: 'seek'; playId: number; position: number }
   | { type: 'revoked' };
 

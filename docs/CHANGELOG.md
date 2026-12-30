@@ -1,5 +1,21 @@
 # Changelog
 
+## Não publicado
+- Domínio: o Kash Studio passa para `jamaicarp.com`, com o site do Jamaica RP em `/rp/`. O endereço antigo segue servindo o widget do OBS (`infrastructure/nginx/jamaicarp.com.conf`). Antes, cadastrar `https://jamaicarp.com/api/auth/twitch/callback` no app da Twitch.
+
+## 0.2.0 — 2026-12-30
+- Aviso no painel quando o chat da Twitch falha, com a causa e o que fazer. Antes, a causa era trocada por "reconectando" logo em seguida.
+- Entrar de novo com a Twitch reconecta o chat na hora, mesmo depois de o acesso ter sido removido.
+- Página inicial com um botão para o site do Jamaica RP.
+- Fila: música que fica 90 s sem andar é pulada (no máximo duas seguidas); transmissões ao vivo são recusadas; o fim de uma música durante uma queda de conexão é avisado na volta.
+- Widget: se o YouTube falhar ao carregar, tenta de novo até conseguir (antes ficava mudo para sempre); letra e ranking vazios não deixam mais uma faixa sem nada.
+- Widget: volta a tocar depois de virar espelho; a mesma página retoma o lugar ao reconectar; recarregar continua de onde estava e respeita a pausa; "pausar quando ocultada" volta a tocar ao reaparecer.
+- Busca: falha ou cota do YouTube não é mais tratada como música inexistente; buscas repetidas são reaproveitadas; nomes com "youtube" ou "spotify" são aceitos.
+- Painel: listas de bloqueio aceitam Enter; salvar envia só o que mudou; "hoje" segue o fuso de quem usa; reordenação recusada volta à ordem real; imagem em uso não pode ser apagada.
+- Ranking não conta duas vezes ao voltar; playlist reserva mostra títulos, respeita bloqueios e não perde o lugar depois de um erro.
+- Visual: seis formatos novos (Faixa larga, Vertical, Quem pediu, Cinema, Fila, Rodapé) e seis cores novas (Neon, Roxo, Ouro, Arcade, Pôster, Claro), em qualquer combinação. Títulos sem "(Official Video)" e artista separado. Texto do Dragão em branco.
+- Temas sem a barra de comandos (continua disponível no editor). Widgets já publicados não mudam sozinhos.
+
 ## 0.1.0 — 2026-12-11
 Primeira versão do Kash Studio / Kash Music, a partir dos três widgets em `legacy/`.
 

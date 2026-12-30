@@ -13,7 +13,7 @@ declare module 'fastify' {
 }
 
 export function registerAuth(app: FastifyInstance, ctx: AppCtx) {
-  const { db, env, twitch } = ctx;
+  const { db, env, twitch, runtimes } = ctx;
   const secure = env.APP_URL.startsWith('https://');
   const redirectUri = `${env.APP_URL}/api/auth/twitch/callback`;
 
@@ -60,7 +60,8 @@ export function registerAuth(app: FastifyInstance, ctx: AppCtx) {
       const user = await upsertUser(me.id, me.login, me.display_name, me.profile_image_url || null);
       if (user.blocked) return reply.redirect('/login?erro=bloqueado');
       const data = { accessTokenEnc: encrypt(t.accessToken, env.ENCRYPTION_KEY), refreshTokenEnc: encrypt(t.refreshToken, env.ENCRYPTION_KEY), expiresAt: t.expiresAt, scopes: t.scopes };
-      await db.twitchAccount.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+      const tw = await db.twitchAccount.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
+      if (tw.chatEnabled) void runtimes.get(user.id).then(r => r.restartChat()).catch(e => req.log.warn({ err: String(e) }, 'chat restart failed'));
       await startSession(reply, req, user.id);
       return reply.redirect('/dashboard');
     } catch (e) {

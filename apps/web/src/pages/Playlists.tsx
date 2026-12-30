@@ -16,7 +16,7 @@ export default function Playlists() {
   const load = () => Promise.all([api<Playlist[]>('/api/playlists').then(setLists), api<MusicSettings>('/api/music/settings').then(setSettings)]);
   useEffect(() => { void load(); }, []);
 
-  const saveFallback = (f: Partial<MusicSettings['fallback']>) => settings && run('fb', async () => setSettings(await api('/api/music/settings', { method: 'PUT', body: { ...settings, fallback: { ...settings.fallback, ...f } } })), 'Playlist reserva atualizada');
+  const saveFallback = (f: Partial<MusicSettings['fallback']>) => settings && run('fb', async () => setSettings(await api('/api/music/settings', { method: 'PATCH', body: { fallback: f } })), 'Playlist reserva atualizada');
   const fb = settings?.fallback;
 
   return <>

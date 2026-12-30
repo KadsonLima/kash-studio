@@ -20,7 +20,8 @@ Só `user:read:chat` (ler o chat via EventSub) e `user:write:chat` (responder). 
   - `message_id` repetido é ignorado (a Twitch pode reentregar).
   - Cargos vêm das `badges` do evento (`broadcaster`, `moderator`, `vip`, `subscriber`/`founder`).
 - **Respostas:** `POST /helix/chat/messages` como o próprio streamer, só se "Responder no chat" estiver ligado. Até 500 caracteres.
-- **Tokens:** validados a cada hora (`/oauth2/validate`, exigido pela Twitch) e renovados com o refresh token quando expiram ou dão 401. Se a renovação falhar, o status vira `error:…` e o painel pede para reconectar.
+- **Tokens:** validados a cada hora (`/oauth2/validate`, exigido pela Twitch) e renovados com o refresh token quando expiram ou dão 401. Se a renovação falhar, o status vira `error:…` e um aviso em todas as páginas do painel mostra a causa e o que fazer.
+- **Falhas do chat:** `error:config` (Client ID/Secret recusado), `error:token` (login expirado), `error:permission` (sem permissão de chat), `error:revoked` (acesso removido na Twitch) e `error:subscribe` (Twitch inacessível por cerca de 1 min). As que dependem de alguém agir são tentadas de novo a cada 10 min; as temporárias, em até 1 min. Um novo login reconecta o chat na hora.
 - **Desconectar:** revoga o token na Twitch e apaga os dados.
 - **Reinício da API:** reabre o chat de todo canal com `chatEnabled`.
 

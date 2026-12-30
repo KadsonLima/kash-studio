@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { DEFAULT_MUSIC_SETTINGS, type MusicSettings, type Role } from '@kash/contracts';
-import { MusicEngine, SearchUnavailable, type Resolver, type VideoInfo, type Actor } from '../src/engine.ts';
+import { MusicEngine, STUCK_MS, SearchFailed, SearchUnavailable, type Resolver, type VideoInfo, type Actor } from '../src/engine.ts';
 
 const vid = (n: number) => `vid${String(n).padStart(8, '0')}`;  // 11 chars like a YouTube id
 const link = (n: number) => `https://youtu.be/${vid(n)}`;
@@ -214,7 +214,7 @@ describe('player reports', () => {
 describe('fallback playlist', () => {
   it('plays when idle, a chat request interrupts it, blocked fallback videos are dropped', async () => {
     const e = make({ fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: true } });
-    e.setFallback([vid(50), vid(51)]);
+    e.setFallback([{ videoId: vid(50) }, { videoId: vid(51) }]);
     expect(e.publicState().current?.source).toBe('fallback');
     e.playerError(e.publicState().playId);  // vid50 blocked
     expect(e.publicState().current?.videoId).toBe(vid(51));
@@ -226,7 +226,7 @@ describe('fallback playlist', () => {
 
   it('waits for the fallback track to end when interrupt is off', async () => {
     const e = make({ fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: false } });
-    e.setFallback([vid(50)]);
+    e.setFallback([{ videoId: vid(50) }]);
     await e.handleChat(viewer, `!musica ${link(1)}`);
     expect(e.publicState().current?.source).toBe('fallback');
     e.playerEnded(e.publicState().playId);
@@ -306,5 +306,96 @@ describe('panel actions', () => {
       effects: { changed() {}, event() {}, notice() {}, seek() {} }, snapshot: e.snapshot() });
     expect(restored.publicState().current?.videoId).toBe(vid(1));
     expect(restored.publicState().queue[0].videoId).toBe(vid(2));
+  });
+});
+
+describe('stuck tracks', () => {
+  async function playing() {
+    const e = make();
+    for (const n of [1, 2, 3, 4]) await e.handleChat(owner, `!musica ${link(n)}`);
+    e.setPlayerConnected(true);
+    return e;
+  }
+  const now = (e: MusicEngine) => e.publicState().current?.videoId;
+
+  it('skips a track that does not move, but never one that plays, is paused or has no player', async () => {
+    const e = await playing();
+    for (let pos = 0; pos < 200; pos += 10) { clock += 10_000; e.playerProgress(e.publicState().playId, pos); e.checkStuck(); }
+    expect(now(e)).toBe(vid(1));
+    e.setPaused(true); clock += STUCK_MS * 3; e.checkStuck();
+    e.setPaused(false); e.checkStuck();
+    expect(now(e)).toBe(vid(1));
+    e.setPlayerConnected(false); clock += STUCK_MS * 3; e.checkStuck();
+    e.setPlayerConnected(true); e.checkStuck();
+    expect(now(e)).toBe(vid(1));
+    clock += STUCK_MS - 1; e.playerProgress(e.publicState().playId, 190); e.checkStuck();
+    expect(now(e)).toBe(vid(1));
+    clock += 1; e.checkStuck();
+    expect(now(e)).toBe(vid(2));
+    expect(events).toContain('music.failed');
+  });
+
+  it('stops after two in a row: then the player is the problem, not the songs', async () => {
+    const e = await playing();
+    for (let i = 0; i < 10; i++) { clock += STUCK_MS; e.checkStuck(); }
+    expect(now(e)).toBe(vid(3));
+    const id = e.publicState().playId;
+    e.playerProgress(id, 0); e.playerProgress(id, 1);  // works again
+    clock += STUCK_MS; e.checkStuck();
+    expect(now(e)).toBe(vid(4));
+  });
+
+  it('cuts a stream nobody could recognise as live once it passes the limit', async () => {
+    const e = await playing(), id = e.publicState().playId;
+    e.playerProgress(id, 629);
+    expect(now(e)).toBe(vid(1));
+    e.playerProgress(id, 631);
+    expect(now(e)).toBe(vid(2));
+  });
+});
+
+describe('reviewed bugs', () => {
+  it('refuses livestreams, alone or inside a playlist', async () => {
+    const e = make({}, fakeResolver({ videos: async ids => new Map(ids.map(id => [id, { title: 't', durationSec: 0, live: id !== vid(12) }])) }));
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    expect(e.publicState().current).toBeNull();
+    expect(lastNotice().text).toMatch(/ao vivo/);
+    await e.handleChat(mod, '!musica https://www.youtube.com/playlist?list=PLx0sYbCqOb8TBPRdmBHs5Iftvv9TPboYG');
+    expect([e.publicState().current, ...e.publicState().queue].map(t => t!.videoId)).toEqual([vid(12)]);
+  });
+
+  it('a search that did not answer is not "song not found"', async () => {
+    const e = make({}, fakeResolver({ search: async () => { throw new SearchFailed(); } }));
+    await e.handleChat(viewer, '!musica despacito');
+    expect(lastNotice().text).toMatch(/não respondeu/);
+  });
+
+  it('song names with "youtube" or "spotify" are searched', async () => {
+    const e = make();
+    await e.handleChat(viewer, '!musica youtube rewind spotify');
+    expect(e.publicState().current?.videoId).toBe(vid(99));
+  });
+
+  it('going back does not count twice, for neither of the two songs', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await e.handleChat(other, `!musica ${link(2)}`);
+    e.skip(); e.back(); e.skip();
+    expect(e.publicState().ranking).toEqual([{ name: 'FULANO', count: 1 }, { name: 'BELTRANO', count: 1 }]);
+  });
+
+  it('fallback: keeps titles, keeps its place after an error, skips blocked songs', () => {
+    const e = make({ fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: true } });
+    e.setFallback([50, 51, 52, 53].map(n => ({ videoId: vid(n), title: `F${n}` })));
+    expect(e.publicState().current?.title).toBe('F50');
+    e.playerError(e.publicState().playId);
+    expect(e.publicState().current?.title).toBe('F51');
+    e.settings.rules.blockedVideos = [vid(52)];
+    e.settings.rules.blockedKeywords = ['f53'];
+    e.skip();
+    expect(e.publicState().current?.title).toBe('F51');
+    e.settings.rules.blockedKeywords = ['f'];
+    e.skip();
+    expect(e.publicState().current).toBeNull();
   });
 });

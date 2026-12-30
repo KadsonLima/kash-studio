@@ -5,6 +5,7 @@ import { api, hours } from '../lib/api.ts';
 import { useLive, useSession } from '../lib/session.tsx';
 import { Card, PageHeader, Pill, Button } from '../shell/ui.tsx';
 import { CopyUrl, NowPlaying, WidgetPreview, useWidget } from '../shell/music.tsx';
+import { chatLabel } from '../shell/twitchStatus.tsx';
 import { sampleState } from '../widget/sample.ts';
 
 interface Summary { today: { requests: number; participants: number; playedSec: number }; recent: { at: string; title: string | null; name: string | null }[]; chat: { enabled: boolean; status: string } }
@@ -15,13 +16,14 @@ export default function Dashboard() {
   const { widget } = useWidget();
   const [sum, setSum] = useState<Summary | null>(null);
   useEffect(() => {
-    const load = () => api<Summary>('/api/dashboard').then(setSum).catch(() => {});
+    const load = () => api<Summary>(`/api/dashboard?since=${new Date(new Date().setHours(0, 0, 0, 0)).toISOString()}`).then(setSum).catch(() => {});
     void load();
     const t = setInterval(load, 30_000);
     return () => clearInterval(t);
   }, [live.state?.playId]);
 
   const s = live.state;
+  const [chatText, chatTone] = chatLabel(live.connected ? live.chat : sum?.chat.status ?? 'disconnected');
   const setupDone = sum?.chat.enabled && s?.playerConnected;
   return <>
     <PageHeader title={`Olá, ${me?.displayName}`} sub="Tudo o que está acontecendo com as músicas da sua live.">
@@ -64,7 +66,7 @@ export default function Dashboard() {
         </Card>
         <Card title="Conexões">
           <div className="space-y-3 text-sm">
-            <Row icon={<MessageSquareOff size={16} />} label="Chat da Twitch" right={sum?.chat.enabled ? <Pill tone={sum.chat.status === 'connected' ? 'ok' : 'live'}>{sum.chat.status === 'connected' ? 'Conectado' : sum.chat.status}</Pill> : <Pill>Desligado</Pill>} />
+            <Row icon={<MessageSquareOff size={16} />} label="Chat da Twitch" right={sum?.chat.enabled ? <Pill tone={chatTone}>{chatText}</Pill> : <Pill>Desligado</Pill>} />
             <Row icon={<MonitorPlay size={16} />} label="Widget no OBS" right={s?.playerConnected ? <Pill tone="ok">Conectado</Pill> : <Pill>Offline</Pill>} />
           </div>
         </Card>

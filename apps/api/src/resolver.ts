@@ -1,4 +1,4 @@
-import { SearchUnavailable, cleanTitle, parseLrc, pickLyrics, type Resolver, type VideoInfo, type LrcResult } from '@kash/music-engine';
+import { SearchFailed, SearchUnavailable, cleanTitle, parseLrc, pickLyrics, type Resolver, type VideoInfo, type LrcResult } from '@kash/music-engine';
 
 // Every host here is fixed; user text only ever goes into encoded query values (no SSRF surface).
 const YT = 'https://www.googleapis.com/youtube/v3';
@@ -24,15 +24,26 @@ export const isoSeconds = (d: string) => {
   return m ? (+(m[1] ?? 0)) * 86400 + (+(m[2] ?? 0)) * 3600 + (+(m[3] ?? 0)) * 60 + (+(m[4] ?? 0)) : undefined;
 };
 
+// a name search costs 100 of the 10,000 daily units, so repeated requests reuse the answer
+const SEARCH_TTL_MS = 7 * 864e5, EMPTY_TTL_MS = 3600e3, SEARCH_CACHE = 1000;
+
 export function createResolver(apiKey: string): Resolver {
+  const found = new Map<string, { videoId: string | null; until: number }>();
   const key = encodeURIComponent(apiKey);
   return {
     async search(q) {
       if (!apiKey) throw new SearchUnavailable();
+      const name = q.trim().toLowerCase().replace(/\s+/g, ' ').slice(0, 200), hit = found.get(name);
+      if (hit && hit.until > Date.now()) return hit.videoId ? { videoId: hit.videoId } : null;
       apiUsage.youtubeUnits += 100;
-      const { data } = await getJson(`${YT}/search?part=id&type=video&videoEmbeddable=true&maxResults=1&q=${encodeURIComponent(q.slice(0, 200))}&key=${key}`);
+      const { status, data } = await getJson(`${YT}/search?part=id&type=video&videoEmbeddable=true&maxResults=1&q=${encodeURIComponent(q.slice(0, 200))}&key=${key}`);
       const id = data?.items?.[0]?.id?.videoId;
-      return typeof id === 'string' && ID.test(id) ? { videoId: id } : null;
+      if (!data) { if (status) apiUsage.failures++; throw new SearchFailed(`youtube search ${status}`); }  // status 0 is already counted
+      const videoId = typeof id === 'string' && ID.test(id) ? id : null;
+      found.delete(name);
+      found.set(name, { videoId, until: Date.now() + (videoId ? SEARCH_TTL_MS : EMPTY_TTL_MS) });
+      if (found.size > SEARCH_CACHE) found.delete(found.keys().next().value!);
+      return videoId ? { videoId } : null;
     },
 
     async videos(ids) {
@@ -47,7 +58,10 @@ export function createResolver(apiKey: string): Resolver {
           for (const id of chunk) out.set(id, null);  // ids not returned are deleted/private
           for (const v of data.items ?? []) {
             const ok = v.status?.embeddable !== false && v.status?.privacyStatus !== 'private';
-            out.set(v.id, ok ? { title: String(v.snippet?.title ?? '').slice(0, 300), durationSec: isoSeconds(v.contentDetails?.duration ?? '') } : null);
+            const durationSec = isoSeconds(v.contentDetails?.duration ?? '');
+            // live and scheduled streams have no length (P0D)
+            const live = ['live', 'upcoming'].includes(v.snippet?.liveBroadcastContent) || durationSec === 0;
+            out.set(v.id, ok ? { title: String(v.snippet?.title ?? '').slice(0, 300), durationSec, ...(live && { live }) } : null);
           }
         }
         return out;

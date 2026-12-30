@@ -5,6 +5,7 @@ import { api } from '../lib/api.ts';
 import { LiveProvider, useLive, useSession } from '../lib/session.tsx';
 import { Logo } from './Logo.tsx';
 import { Spinner } from './ui.tsx';
+import { TwitchAlert } from './twitchStatus.tsx';
 
 const NAV = [
   { group: null, items: [{ to: '/dashboard', label: 'Painel', icon: LayoutDashboard }] },
@@ -93,6 +94,7 @@ function Shell() {
           <button onClick={logout} className="text-mute hover:text-ink" aria-label="Sair" title="Sair"><LogOut size={18} /></button>
         </div>
       </header>
+      <TwitchAlert />
       {announcement && <div className="border-b border-accent/30 bg-accent-soft px-6 py-2 text-sm">{announcement}</div>}
       <main className={`min-h-0 flex-1 ${editor ? 'overflow-hidden' : 'overflow-y-auto px-4 py-6 md:px-8 md:py-8'}`}>
         {editor ? <Outlet /> : <div className="mx-auto max-w-6xl"><Outlet /></div>}

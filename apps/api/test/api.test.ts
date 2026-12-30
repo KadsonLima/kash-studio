@@ -234,3 +234,83 @@ describe('uploads', () => {
     expect((await fetch(`${t.base}/media/${ok.body.id}`)).status).toBe(404);
   });
 });
+
+describe('twitch chat status', () => {
+  it('reaches the dashboard live and is stored; the overlay never sees it', async () => {
+    const a = await login(t, 'statususer');
+    const id = (await a.get('/api/me')).body.id;
+    await t.db.twitchAccount.create({ data: { userId: id, accessTokenEnc: 'x', refreshTokenEnc: 'x', scopes: [], expiresAt: new Date(), chatEnabled: false } });
+    const rt = await t.ctx.runtimes.get(id);
+    const dash = socket(`${t.wsBase}/ws/dashboard`, { cookie: a.cookie, origin: APP_URL });
+    expect((await dash.next('chat')).status).toBe('disconnected');
+    const url = (await a.get('/api/widget')).body.overlayUrl;
+    const obs = socket(`${t.wsBase}/ws/overlay?token=${tokenOf(url)}`);
+    await obs.next('hello');
+    (rt as any).setChatStatus('error:config');
+    expect((await dash.next('chat')).status).toBe('error:config');
+    await tick();
+    expect((await t.db.twitchAccount.findUniqueOrThrow({ where: { userId: id } })).status).toBe('error:config');
+    await expect(obs.next('chat', 100)).rejects.toThrow();
+    dash.ws.close(); obs.ws.close();
+  });
+});
+
+describe('overlay reconnection', () => {
+  const connect = (token: string, client: string) => socket(`${t.wsBase}/ws/overlay?token=${token}&client=${client}`);
+  it('the same page takes its player role back while its old socket still looks open', async () => {
+    const a = await login(t, 'reconnect');
+    const token = tokenOf((await a.get('/api/widget')).body.overlayUrl);
+    await a.post('/api/music/request', { text: 'https://youtu.be/aaaaaaaaaaa' });
+    const p1 = connect(token, 'page-one-1'), h1 = await p1.next('hello');
+    const other = connect(token, 'page-two-2');
+    expect((await other.next('hello')).role).toBe('mirror');
+    p1.send({ type: 'progress', playId: h1.state.playId, position: 42, duration: 180 });
+    await other.next('progress');
+    const again = connect(token, 'page-one-1');
+    expect(await again.next('hello')).toMatchObject({ role: 'player', position: 42 });  // resumes, not from zero
+    await p1.closed;
+    await tick();
+    await expect(other.next('role', 100)).rejects.toThrow();  // the other one was never promoted
+    again.ws.close();
+    expect(await other.next('role')).toMatchObject({ role: 'player', position: 42 });
+    other.ws.close();
+  });
+});
+
+describe('settings, today and images', () => {
+  it('saving one page keeps what changed elsewhere; invalid or foreign changes are refused', async () => {
+    const a = await login(t, 'patcher'), b = await login(t, 'patcher2');
+    await a.post('/api/music/control', { action: 'close' });
+    const r = await a.call('PATCH', '/api/music/settings', { rules: { votesToSkip: 7 }, lyricsEnabled: true });
+    expect(r.body.rules).toMatchObject({ votesToSkip: 7, requestsOpen: false, maxQueue: 100 });
+    expect((await a.get('/api/music/settings')).body.lyricsEnabled).toBe(true);
+    expect((await a.call('PATCH', '/api/music/settings', { rules: { votesToSkip: 0 } })).status).toBe(400);
+    expect((await a.call('PATCH', '/api/music/settings', { rules: null })).status).toBe(400);
+    const pl = (await b.post('/api/playlists', { name: 'dela' })).body;
+    expect((await a.call('PATCH', '/api/music/settings', { fallback: { playlistId: pl.id } })).status).toBe(400);
+    const stored = await t.db.channel.findFirstOrThrow({ where: { user: { login: 'patcher' } } });
+    expect((stored.settings as any).rules).toMatchObject({ votesToSkip: 7, requestsOpen: false });
+  });
+
+  it("the dashboard counts from the streamer's midnight", async () => {
+    const a = await login(t, 'midnight');
+    await a.post('/api/music/request', { text: 'https://youtu.be/aaaaaaaaaaa' });
+    await tick(100);
+    const since = (ms: number) => `/api/dashboard?since=${new Date(Date.now() + ms).toISOString()}`;
+    expect((await a.get(since(-60_000))).body.today.requests).toBe(1);
+    expect((await a.get(since(60_000))).body.today.requests).toBe(0);
+  });
+
+  it('an image in use cannot be deleted', async () => {
+    const a = await login(t, 'imguser');
+    const img = (await upload(a.cookie, PNG)).body, d = buildPreset('classic');
+    d.components.find(c => c.type === 'image')!.props.assetId = img.id;
+    await a.put('/api/widget/draft', d);
+    expect((await a.del(`/api/assets/${img.id}`)).status).toBe(409);
+    await a.put('/api/widget/draft', buildPreset('classic'));
+    const saved = (await a.post('/api/designs', { name: 'com logo', data: d })).body;
+    expect((await a.del(`/api/assets/${img.id}`)).body.error).toContain('com logo');
+    await a.del(`/api/designs/${saved.id}`);
+    expect((await a.del(`/api/assets/${img.id}`)).status).toBe(200);
+  });
+});

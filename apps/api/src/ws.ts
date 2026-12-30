@@ -6,21 +6,26 @@ import type { AppCtx } from './app.ts';
 import type { Client } from './runtime.ts';
 
 const MAX_MSGS_PER_10S = 60;
+const PING_MS = 20_000;
 
 export function wsRoutes(app: FastifyInstance, ctx: AppCtx) {
   const { db, env, runtimes } = ctx;
 
   // OBS browser source. The token only lets it watch its own channel and report player events.
   app.get('/ws/overlay', { websocket: true }, async (socket, req) => {
-    const token = z.object({ token: z.string().regex(/^[\w-]{20,100}$/) }).safeParse(req.query);
+    const token = z.object({ token: z.string().regex(/^[\w-]{20,100}$/), client: z.string().regex(/^[\w-]{8,40}$/).optional() }).safeParse(req.query);
     const w = token.success ? await db.widget.findUnique({ where: { tokenHash: sha256(token.data.token) }, include: { user: { select: { blocked: true } } } }) : null;
     if (!w || w.user.blocked) return socket.close(4001, 'invalid token');
     const rt = await runtimes.get(w.userId);
     // closed during the awaits: 'close' already fired, so attaching now would leave a phantom player forever
     if (socket.readyState !== socket.OPEN) return;
-    const client: Client = { ws: socket, kind: 'overlay' };
+    const client: Client = { ws: socket, kind: 'overlay', id: token.data?.client };
     let budget = MAX_MSGS_PER_10S;
     const refill = setInterval(() => (budget = MAX_MSGS_PER_10S), 10_000);
+    // a dropped network sends no 'close': without this a dead overlay would hold the player role for a long time
+    let alive = true;
+    socket.on('pong', () => (alive = true));
+    const heartbeat = setInterval(() => { if (!alive) return socket.terminate(); alive = false; socket.ping(); }, PING_MS);
 
     socket.on('message', raw => {
       if (--budget < 0) return socket.close(4008, 'rate limit');
@@ -38,7 +43,7 @@ export function wsRoutes(app: FastifyInstance, ctx: AppCtx) {
         case 'paused': e.playerPaused(m.data.playId, m.data.paused); break;
       }
     });
-    socket.on('close', () => { clearInterval(refill); rt.detach(client); });
+    socket.on('close', () => { clearInterval(refill); clearInterval(heartbeat); rt.detach(client); });
     rt.attach(client, w.published as unknown as WidgetDesign);
   });
 

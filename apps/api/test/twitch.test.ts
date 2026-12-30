@@ -1,6 +1,6 @@
-import { it, expect } from 'vitest';
+import { it, expect, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { EventSubChat, rolesFromBadges, TwitchApi, type ChatMessage } from '../src/twitch.ts';
+import { chatProblem, EventSubChat, rolesFromBadges, TwitchApi, TwitchError, type ChatMessage } from '../src/twitch.ts';
 
 // mock of wss://eventsub.wss.twitch.tv: same message shapes as the EventSub WebSocket reference
 function mockTwitch() {
@@ -54,4 +54,66 @@ it('subscribes after welcome, parses badges, drops redeliveries, follows session
 it('maps badges to roles', () => {
   expect([...rolesFromBadges([{ set_id: 'broadcaster' }, { set_id: 'founder' }, { set_id: 'premium' }])].sort()).toEqual(['broadcaster', 'subscriber']);
   expect([...rolesFromBadges([{ set_id: 'lead_moderator' }])]).toEqual(['moderator']);
+});
+
+it('tells failures someone must fix from temporary ones', () => {
+  expect(chatProblem(new TwitchError('token', 403, 'invalid client secret'))).toBe('error:config');
+  expect(chatProblem(new TwitchError('token', 400, 'invalid client'))).toBe('error:config');
+  expect(chatProblem(new TwitchError('token', 400, 'Invalid refresh token'))).toBe('error:token');
+  expect(chatProblem(new TwitchError('subscribe', 403, 'subscription missing proper authorization'))).toBe('error:permission');
+  expect(chatProblem(new TwitchError('token', 503, ''))).toBeNull();
+  expect(chatProblem(new TwitchError('subscribe', 429, ''))).toBeNull();
+  expect(chatProblem(new Error('fetch failed'))).toBeNull();
+});
+
+it('reads the reason Twitch gives when it refuses the client secret', async () => {
+  const f = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ status: 403, message: 'invalid client secret' }), { status: 403 }));
+  try { await expect(new TwitchApi('id', 'old').refresh('r')).rejects.toMatchObject({ step: 'token', status: 403, reason: 'invalid client secret' }); }
+  finally { f.mockRestore(); }
+});
+
+it('keeps the cause on screen after the socket closes, and does not retry every minute', async () => {
+  const m = mockTwitch();
+  const status: string[] = [], logs: [string, any][] = [];
+  const chat = new EventSubChat({
+    api: new TwitchApi('id', 'old'), broadcasterId: '123', url: m.url, onMessage: () => {}, onStatus: s => status.push(s), log: (a, b) => logs.push([a, b]),
+    getToken: async () => { throw new TwitchError('token', 403, 'invalid client secret'); },
+  });
+  chat.start();
+  await wait(150);
+  expect(status.at(-1)).toBe('error:config');
+  expect(status).not.toContain('reconnecting');
+  expect(logs.find(l => l[0].includes('reconnecting'))![1].wait).toBeGreaterThanOrEqual(600_000);
+  chat.stop();
+  m.wss.close();
+});
+
+it('a temporary failure retries quickly and stays "reconnecting" at first', async () => {
+  const m = mockTwitch();
+  const status: string[] = [], logs: [string, any][] = [];
+  const chat = new EventSubChat({
+    api: new TwitchApi('id', 's'), broadcasterId: '123', url: m.url, onMessage: () => {}, onStatus: s => status.push(s), log: (a, b) => logs.push([a, b]),
+    getToken: async () => { throw new Error('fetch failed'); },
+  });
+  chat.start();
+  await wait(150);
+  expect(status).toEqual(['reconnecting']);
+  expect(logs.find(l => l[0].includes('reconnecting'))![1].wait).toBe(1000);
+  chat.stop();
+  m.wss.close();
+});
+
+it('a revocation is not replaced by "disconnected"', async () => {
+  const m = mockTwitch();
+  const status: string[] = [];
+  const chat = new EventSubChat({
+    api: new TwitchApi('id', 's'), broadcasterId: '123', url: m.url, onMessage: () => {}, onStatus: s => status.push(s), log: () => {},
+    getToken: async () => 'tok', subscribe: async () => new Response(null, { status: 202 }),
+  });
+  chat.start();
+  await wait();
+  m.sockets[0].send(JSON.stringify({ metadata: { message_type: 'revocation' }, payload: { subscription: { status: 'authorization_revoked' } } }));
+  await wait();
+  expect(status.at(-1)).toBe('error:revoked');
+  m.wss.close();
 });

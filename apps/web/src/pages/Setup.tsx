@@ -11,7 +11,7 @@ export default function Setup() {
     ['Abra o OBS Studio', <p>Funciona no OBS 28 ou mais novo (e em outros programas com fonte de navegador, como o Streamlabs).</p>],
     ['Adicione uma fonte de navegador', <p>Na cena da live, clique em <b>+</b> em Fontes e escolha <b>Navegador</b>. Dê um nome, por exemplo "Kash Music".</p>],
     ['Cole a URL', <p>No campo <b>URL</b>, cole o endereço copiado. Desmarque "Arquivo local".</p>],
-    ['Ajuste largura e altura', <p>Use <b>{c?.width ?? 820}</b> de largura e <b>{c?.height ?? 520}</b> de altura, o tamanho do seu widget publicado. O fundo já é transparente.</p>],
+    ['Ajuste largura e altura', <p>Use <b>{c?.width ?? 820}</b> de largura e <b>{c?.height ?? 480}</b> de altura, o tamanho do seu widget publicado. O fundo já é transparente.</p>],
     ['Configure o áudio', <p>Marque <b>Controlar áudio via OBS</b> para o som da música aparecer no mixer e poder ser ajustado ali. Desmarque "Desligar a fonte quando não estiver visível" se quiser que a música continue tocando em outras cenas.</p>],
     ['Teste', <><p>Mande <b>!musica</b> com um link no chat (ou use o simulador na página da fila). O status abaixo fica verde quando o widget conecta.</p>
       <p className="mt-2">Status agora: {live.state?.playerConnected ? <Pill tone="ok">Widget conectado</Pill> : <Pill>Esperando o OBS</Pill>}</p></>],

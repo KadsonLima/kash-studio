@@ -1,5 +1,5 @@
 import WebSocket from 'ws';
-import type { Role } from '@kash/contracts';
+import type { ChatStatus, Role } from '@kash/contracts';
 
 // docs/TWITCH_INTEGRATION.md — EventSub channel.chat.message (read) + Send Chat Message API (write)
 export const SCOPES = ['user:read:chat', 'user:write:chat'];
@@ -9,6 +9,21 @@ const EVENTSUB_WS = 'wss://eventsub.wss.twitch.tv/ws';
 
 export interface Tokens { accessToken: string; refreshToken: string; expiresAt: Date; scopes: string[] }
 export interface TwitchUser { id: string; login: string; display_name: string; profile_image_url: string }
+
+/** a refusal from Twitch, with the reason it gave (never contains credentials) */
+export class TwitchError extends Error {
+  constructor(readonly step: 'token' | 'subscribe', readonly status: number, readonly reason: string) { super(`twitch ${step} ${status} ${reason}`.trim()); }
+}
+
+/** Failures that retrying alone cannot fix. null = temporary (network, Twitch down, rate limit). */
+export function chatProblem(e: unknown): ChatStatus | null {
+  if (!(e instanceof TwitchError)) return null;
+  if (e.step === 'token') {
+    if (/invalid client/i.test(e.reason) || e.status === 403) return 'error:config';
+    return e.status === 400 || e.status === 401 ? 'error:token' : null;
+  }
+  return e.status === 401 ? 'error:token' : e.status === 403 ? 'error:permission' : null;
+}
 
 export class TwitchApi {
   constructor(private clientId: string, private clientSecret: string) {}
@@ -21,7 +36,7 @@ export class TwitchApi {
 
   private async token(body: Record<string, string>): Promise<Tokens> {
     const r = await fetch(`${ID_URL}/token`, { method: 'POST', body: new URLSearchParams({ client_id: this.clientId, client_secret: this.clientSecret, ...body }) });
-    if (!r.ok) throw new Error(`twitch token ${r.status}`);
+    if (!r.ok) throw new TwitchError('token', r.status, String((await r.json().catch(() => null) as { message?: string } | null)?.message ?? ''));
     const j = await r.json() as { access_token: string; refresh_token: string; expires_in: number; scope?: string[] };
     return { accessToken: j.access_token, refreshToken: j.refresh_token, expiresAt: new Date(Date.now() + j.expires_in * 1000), scopes: j.scope ?? [] };
   }
@@ -66,11 +81,14 @@ export interface ChatClientDeps {
   broadcasterId: string;
   getToken(forceRefresh?: boolean): Promise<string>;   // runtime refreshes + persists
   onMessage(m: ChatMessage): void;
-  onStatus(status: string): void;
+  onStatus(status: ChatStatus): void;
   log: (msg: string, extra?: unknown) => void;
   url?: string;                                         // tests point this at a mock server
   subscribe?: (sessionId: string, token: string) => Promise<Response>;
 }
+
+const GIVE_UP_QUIETLY_AFTER = 6;        // failed attempts (about 1 min) before a temporary failure is shown
+const BLOCKED_RETRY_MS = 10 * 60_000;   // someone has to act first, so don't hammer Twitch
 
 /** One EventSub WebSocket per channel. Reconnects with backoff; follows session_reconnect; drops duplicate message ids. */
 export class EventSubChat {
@@ -78,7 +96,10 @@ export class EventSubChat {
   private stopped = false;
   private watchdog: NodeJS.Timeout | null = null;
   private retry = 0;
+  private problem: ChatStatus | null = null;
+  private retryTimer: NodeJS.Timeout | null = null;
   private seen: string[] = [];
+  private subscribed = false;
   private validateTimer: NodeJS.Timeout | null = null;
 
   constructor(private d: ChatClientDeps) {}
@@ -88,20 +109,26 @@ export class EventSubChat {
     this.connect(this.d.url ?? EVENTSUB_WS, false);
     this.validateTimer = setInterval(() => this.validateHourly(), 3600_000);
   }
-  stop() {
+  stop(status: ChatStatus = 'disconnected') {
     this.stopped = true;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.watchdog) clearTimeout(this.watchdog);
     if (this.validateTimer) clearInterval(this.validateTimer);
     this.ws?.close();
     this.ws = null;
-    this.d.onStatus('disconnected');
+    this.d.onStatus(status);
   }
 
   private async validateHourly() {
     try {
       const t = await this.d.getToken();
       if (!(await this.d.api.validate(t))) await this.d.getToken(true);
-    } catch (e) { this.d.onStatus('error:token'); this.d.log('twitch token validation failed', String(e)); }
+      if (this.problem && this.subscribed) { this.problem = null; this.d.onStatus('connected'); }
+    } catch (e) {
+      const p = chatProblem(e);
+      if (p) { this.problem = p; this.d.onStatus(p); }  // a network blip here does not affect the open chat
+      this.d.log('twitch token validation failed', String(e));
+    }
   }
 
   private arm(seconds: number) {
@@ -118,10 +145,12 @@ export class EventSubChat {
       if (ws !== this.ws) return;  // an old socket replaced by session_reconnect
       if (this.watchdog) clearTimeout(this.watchdog);
       if (this.stopped) return;
-      this.d.onStatus('reconnecting');
-      const wait = Math.min(60_000, 1000 * 2 ** this.retry++);
+      this.subscribed = false;
+      const wait = this.problem ? BLOCKED_RETRY_MS : Math.min(60_000, 1000 * 2 ** this.retry++);
+      // keep showing the cause: 'reconnecting' alone hid a refused client secret for days
+      this.d.onStatus(this.problem ?? (this.retry > GIVE_UP_QUIETLY_AFTER ? 'error:subscribe' : 'reconnecting'));
       this.d.log('eventsub closed, reconnecting', { code, wait });
-      setTimeout(() => !this.stopped && this.connect(this.d.url ?? EVENTSUB_WS, false), wait);
+      this.retryTimer = setTimeout(() => this.connect(this.d.url ?? EVENTSUB_WS, false), wait);
     });
     ws.on('error', e => this.d.log('eventsub socket error', String(e)));
     if (!isReconnect) this.ws = ws;
@@ -141,9 +170,11 @@ export class EventSubChat {
       try {
         await this.subscribe(msg.payload.session.id);
         this.retry = 0;
+        this.problem = null;
+        this.subscribed = true;
         this.d.onStatus('connected');
       } catch (e) {
-        this.d.onStatus('error:subscribe');
+        this.problem = chatProblem(e);
         this.d.log('eventsub subscribe failed', String(e));
         ws.close();
       }
@@ -152,9 +183,8 @@ export class EventSubChat {
     } else if (type === 'session_reconnect') {
       this.connect(msg.payload.session.reconnect_url, true);
     } else if (type === 'revocation') {
-      this.d.onStatus('error:revoked');
       this.d.log('eventsub subscription revoked', msg.payload?.subscription?.status);
-      this.stop();
+      this.stop('error:revoked');
     } else if (type === 'notification' && msg.payload?.subscription?.type === 'channel.chat.message') {
       this.arm(10);
       const id = msg.metadata.message_id as string;
@@ -177,6 +207,6 @@ export class EventSubChat {
     };
     let r = await doIt(false);
     if (r.status === 401) r = await doIt(true);
-    if (!r.ok && r.status !== 409) throw new Error(`subscribe ${r.status} ${await r.text()}`);
+    if (!r.ok && r.status !== 409) throw new TwitchError('subscribe', r.status, (await r.text()).slice(0, 300));
   }
 }

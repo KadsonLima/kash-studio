@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Rnd } from 'react-rnd';
 import { Undo2, Redo2, RotateCcw, Save, Upload, Eye, EyeOff, Lock, Unlock, Plus, ChevronUp, ChevronDown, Grid3x3, X, Smartphone } from 'lucide-react';
-import { COMPONENT_TYPES, buildPreset, newComponent, type Presentation, type ThemeId, type WidgetComponent, type WidgetDesign } from '@kash/contracts';
+import { COMPONENT_TYPES, asPresentation, asThemeId, buildPreset, newComponent, type WidgetComponent, type WidgetDesign } from '@kash/contracts';
 import { api } from '../lib/api.ts';
 import { useLive } from '../lib/session.tsx';
 import { Button, Spinner, useAction } from '../shell/ui.tsx';
@@ -39,7 +39,7 @@ export default function Editor() {
     setWidget({ ...widget, draft: d, published: d });
   }, 'Publicado. O OBS já mostra o novo visual.');
   const restore = () => confirm('Voltar ao visual original do tema? Suas mudanças neste rascunho serão substituídas (dá para desfazer).') &&
-    ed.load(buildPreset((['classic', 'dragao', 'reborn'].includes(d.themeId) ? d.themeId : 'classic') as ThemeId, (d.presentation === 'custom' ? 'full' : d.presentation) as Presentation));
+    ed.load(buildPreset(asThemeId(d.themeId), asPresentation(d.presentation)));
 
   return <div className="flex h-full flex-col">
     <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line bg-rail px-3">
@@ -80,7 +80,7 @@ function Layers() {
   const move = (i: number, dir: 1 | -1) => edit(d => { const j = i + dir; if (j < 0 || j >= d.components.length) return; [d.components[i], d.components[j]] = [d.components[j], d.components[i]]; });
   const add = (type: WidgetComponent['type']) => {
     const id = newId(type);
-    edit(d => { d.components.push(newComponent((d.themeId as ThemeId) ?? 'classic', type, TYPE_LABEL[type], id)); });
+    edit(d => { d.components.push(newComponent(asThemeId(d.themeId), type, TYPE_LABEL[type], id)); });
     select(id); setAdding(false);
   };
   return <aside className="flex w-60 shrink-0 flex-col border-r border-line bg-rail" aria-label="Camadas">
