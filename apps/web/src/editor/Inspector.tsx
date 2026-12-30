@@ -161,7 +161,7 @@ function Specific({ c, up, design }: { c: WidgetComponent; up: (fn: (c: WidgetCo
 
 function AssetPicker({ value, onChange }: { value: string | null; onChange: (id: string | null) => void }) {
   const [items, setItems] = useState<{ id: string; name: string }[] | null>(null);
-  useEffect(() => { void api('/api/assets').then(r => setItems(r.items.filter((a: { category: string }) => a.category !== 'controle'))); }, []);
+  useEffect(() => { void api('/api/assets').then(r => setItems(r.items.filter((a: { category: string }) => !['controle', 'teclas'].includes(a.category)))); }, []);
   if (!items) return <p className="text-xs text-mute">Carregando…</p>;
   return <div>
     <div className="grid max-h-56 grid-cols-3 gap-1.5 overflow-y-auto">

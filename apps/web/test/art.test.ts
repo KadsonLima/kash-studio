@@ -6,7 +6,8 @@ import { expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { ControllerConfigSchema, DEFAULT_CONTROLLER, controllerCanvas, type ControllerArt } from '@kash/contracts';
-import { opaqueBox, pack, partOf, templateOf, zip } from '../src/controller/art.ts';
+import { opaqueBox, partOf, templateOf } from '../src/controller/art.ts';
+import { pack, zip } from '../src/lib/pieces.ts';
 import { ArtView } from '../src/controller/ArtView.tsx';
 import { EMPTY_PAD } from '../src/controller/pad.ts';
 

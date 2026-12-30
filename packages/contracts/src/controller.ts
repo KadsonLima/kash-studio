@@ -82,5 +82,3 @@ export const DEFAULT_CONTROLLER: ControllerConfig = {
   skin: 'custom', art: null, model: 'xbox', style: 'solid', colors: controllerColors('classic'), classicFace: false, showLabels: true, glow: true,
   opacity: 1, deadzone: 0.08, pad: -1, hideAfterSec: 0,
 };
-
-export type ControllerMessage = { type: 'config'; config: ControllerConfig } | { type: 'revoked' };

@@ -1,18 +1,17 @@
 import { CONTROLLER_PARTS, CONTROLLER_SKINS, CONTROLLER_SKIN_IDS, type ControllerArt, type ControllerSkin } from '@kash/contracts';
+import { NO_ASSET, canvas, encodeSheet, load, pack, readImages, splitName, text, toPng, zip } from '../lib/pieces.ts';
 import { kitOf, skinUrl } from './SkinView.tsx';
 
 // The user's own controller: every PNG has the size of base.png, so a piece appears where it was left in the image
 // editor. Here the pieces are trimmed and packed into one picture, which is what gets uploaded.
 const PRESSED = '-apertado';
 const PS_NAMES = ['cruz', 'bola', 'quadrado', 'triangulo', 'l1', 'r1', 'l2', 'r2', 'share', 'options', 'l3', 'r3', 'cima', 'baixo', 'esquerda', 'direita', 'ps', 'touchpad'];
-const MAX_ART = 1600, MAX_SHEET = 4096, MAX_BYTES = 7.5 * 1024 * 1024;
-export const NO_ASSET = '00000000-0000-0000-0000-000000000000';  // art not uploaded yet
+const MAX_ART = 1600;
 
 /** "Triângulo_Apertado (1).png" -> "y-apertado"; null when it is not one of the pieces */
 export function partOf(file: string): string | null {
-  const n = file.replace(/\.\w+$/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s*\(\d+\)$/, '').trim().replace(/[\s_-]+/g, '-');
-  if (n === 'base') return n;
-  const on = n.endsWith(PRESSED), name = on ? n.slice(0, -PRESSED.length) : n;
+  const [name, on] = splitName(file);
+  if (name === 'base') return on ? null : name;
   const i = Math.max((CONTROLLER_PARTS as readonly string[]).indexOf(name), PS_NAMES.indexOf(name));
   return i < 0 ? null : CONTROLLER_PARTS[i] + (on ? PRESSED : '');
 }
@@ -30,34 +29,12 @@ export function opaqueBox(data: Uint8ClampedArray, w: number, h: number): [x: nu
   return r < 0 ? null : [l, t, r - l + 1, b - t + 1];
 }
 
-/** rows of pieces, tallest first, with a gap so neighbours never bleed into each other */
-export function pack(sizes: [w: number, h: number][], width: number): { at: [number, number][]; height: number } {
-  const at: [number, number][] = [], gap = 24;  // wide: a small preview blends pixels that are far apart
-  let x = 0, y = 0, row = 0;
-  for (const i of sizes.map((_, i) => i).sort((a, b) => sizes[b][1] - sizes[a][1])) {
-    const [w, h] = sizes[i];
-    if (x && x + w > width) { x = 0; y += row + gap; row = 0; }
-    at[i] = [x, y]; x += w + gap; row = Math.max(row, h);
-  }
-  return { at, height: y + row };
-}
-
-const canvas = (w: number, h: number) => { const el = document.createElement('canvas'); el.width = w; el.height = h; return [el, el.getContext('2d', { willReadFrequently: true })!] as const; };
-const load = async (src: string) => { const i = new Image(); i.src = src; await i.decode(); return i; };
-const toBlob = (c: HTMLCanvasElement, type: string) => new Promise<Blob>((ok, no) => c.toBlob(b => (b ? ok(b) : no(new Error('não deu para gerar a imagem'))), type, 0.95));
-
 /**
  * Adds or replaces pieces. An empty PNG removes that piece; a new base.png of another shape starts over.
  * New art gets the standard picture for every piece that was not sent; `complete` does the same for existing art.
  */
 export async function buildArt(files: File[], old: { art: ControllerArt; url: string } | null, chosen: ControllerSkin, complete = false): Promise<{ art: ControllerArt; blob: Blob; ignored: string[]; filled: number }> {
-  const ignored: string[] = [], found = new Map<string, { file: File; img: ImageBitmap }>();
-  for (const file of files) {
-    if (file.name.endsWith('.txt')) continue;  // the notes that come with the template
-    const part = partOf(file.name);
-    if (!part || !/^image\/(png|webp)$/.test(file.type)) { ignored.push(file.name); continue; }
-    found.set(part, { file, img: await createImageBitmap(file).catch(() => { throw new Error(`${file.name} não abre como imagem`); }) });
-  }
+  const { found, ignored } = await readImages(files, partOf);
   if (!found.size && !complete) throw new Error('nenhuma peça reconhecida: use os nomes de arquivo do modelo, em PNG');
   const base = found.get('base')?.img;
   if (!base && !old) throw new Error('falta o base.png, o corpo do controle');
@@ -89,40 +66,10 @@ export async function buildArt(files: File[], old: { art: ControllerArt; url: st
   }
 
   const list = [...pieces], sheetW = Math.max(2048, width), { at, height: sheetH } = pack(list.map(([, p]) => [p.box[2], p.box[3]]), sheetW);
-  if (sheetH > MAX_SHEET) throw new Error('as peças são grandes demais juntas: deixe só o botão em cada arquivo, com o resto transparente');
   const [sheet, g] = canvas(sheetW, sheetH), parts: Record<string, number[]> = {};
   list.forEach(([part, { img, from, box: [x, y, w, h] }], i) => { g.drawImage(img, from[0], from[1], w, h, at[i][0], at[i][1], w, h); parts[part] = [at[i][0], at[i][1], w, h, x, y]; });
-  let blob = await toBlob(sheet, 'image/png');
-  if (blob.size > MAX_BYTES) blob = await toBlob(sheet, 'image/webp');
-  if (blob.size > MAX_BYTES) throw new Error('a arte ficou pesada demais: use um base.png menor');
+  const blob = await encodeSheet(sheet);
   return { art: { asset: NO_ASSET, sheet: [sheetW, sheetH], width, height, parts: parts as ControllerArt['parts'] }, blob, ignored, filled };
-}
-
-const CRC = Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1; return n >>> 0; });
-const crc32 = (d: Uint8Array) => { let c = 0xffffffff; for (const b of d) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-
-/** plain ZIP without compression: PNGs are already compressed */
-export function zip(files: { name: string; data: Uint8Array }[]): Uint8Array<ArrayBuffer> {
-  const out: Uint8Array[] = [], index: Uint8Array[] = [];
-  let offset = 0, indexSize = 0;
-  const record = (sig: number, size: number, fields: [at: number, bytes: 2 | 4, value: number][], name = new Uint8Array()) => {
-    const b = new Uint8Array(size + name.length), v = new DataView(b.buffer);
-    v.setUint32(0, sig, true);
-    for (const [at, n, x] of fields) n === 2 ? v.setUint16(at, x, true) : v.setUint32(at, x, true);
-    b.set(name, size);
-    return b;
-  };
-  for (const { name, data } of files) {
-    const n = new TextEncoder().encode(name), crc = crc32(data), len = data.length, day = 0x21;  // 1 Jan 1980
-    const head = record(0x04034b50, 30, [[4, 2, 20], [6, 2, 0x800], [12, 2, day], [14, 4, crc], [18, 4, len], [22, 4, len], [26, 2, n.length]], n);
-    const entry = record(0x02014b50, 46, [[4, 2, 20], [6, 2, 20], [8, 2, 0x800], [14, 2, day], [16, 4, crc], [20, 4, len], [24, 4, len], [28, 2, n.length], [42, 4, offset]], n);
-    out.push(head, data); index.push(entry); offset += head.length + len; indexSize += entry.length;
-  }
-  const all = [...out, ...index, record(0x06054b50, 22, [[8, 2, files.length], [10, 2, files.length], [12, 4, indexSize], [16, 4, offset]])];
-  const zipped = new Uint8Array(all.reduce((s, b) => s + b.length, 0));
-  let at = 0;
-  for (const b of all) { zipped.set(b, at); at += b.length; }
-  return zipped;
 }
 
 const README = (w: number, h: number) => `COMO FAZER O SEU CONTROLE
@@ -155,7 +102,7 @@ export async function templateFiles(skin: ControllerSkin, wanted: (name: string)
     if (!wanted(name)) return;
     const [el, g] = canvas(width * k, height * k);
     g.scale(k, k); g.translate(-from[0], -from[1]); draw(g);
-    files.push({ name: `${name}.png`, data: new Uint8Array(await (await toBlob(el, 'image/png')).arrayBuffer()) });
+    files.push({ name: `${name}.png`, data: await toPng(el) });
   };
   const base = await load(skinUrl(skin));
   await add('base', g => g.drawImage(base, 0, 0, picture[0], picture[1]));
@@ -171,7 +118,7 @@ export async function templateFiles(skin: ControllerSkin, wanted: (name: string)
 }
 
 export async function templateZip(skin: ControllerSkin): Promise<Blob> {
-  const { default: licence } = await import('./skins/LICENSE?raw'), text = (s: string) => new TextEncoder().encode(s);
+  const { default: licence } = await import('./skins/LICENSE?raw');
   const { width, height } = CONTROLLER_SKINS[skin], k = skin.startsWith('dualsense') ? 1 : 2;
   return new Blob([zip([...(await templateFiles(skin)), { name: 'LEIA-ME.txt', data: text('\ufeff' + README(width * k, height * k)) }, { name: 'LICENCA.txt', data: text(licence) }])], { type: 'application/zip' });
 }

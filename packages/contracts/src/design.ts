@@ -27,7 +27,7 @@ export const FillSchema = z.object({
   kind: z.enum(['none', 'solid', 'linear']),
   colors: z.array(ColorSchema).min(1).max(4),
   angle: z.number().min(0).max(360),
-  stripes: z.boolean(),  // diagonal speed lines from the Dragão/Reborn themes
+  stripes: z.boolean(),  // diagonal speed lines from the Dragão/Oceano themes
 });
 
 export const BoxSchema = z.object({

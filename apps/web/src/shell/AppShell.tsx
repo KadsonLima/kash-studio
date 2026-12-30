@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, ListMusic, Brush, Palette, ListVideo, TerminalSquare, ShieldCheck, Images, BarChart3, Plug, MonitorPlay, Settings, Crown, PanelLeftClose, PanelLeftOpen, LogOut, Menu, X, Gamepad2 } from 'lucide-react';
+import { LayoutDashboard, ListMusic, Brush, Palette, ListVideo, TerminalSquare, ShieldCheck, Images, BarChart3, Plug, MonitorPlay, Settings, Crown, PanelLeftClose, PanelLeftOpen, LogOut, Menu, X, Gamepad2, Keyboard } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { LiveProvider, useLive, useSession } from '../lib/session.tsx';
 import { Logo } from './Logo.tsx';
@@ -19,7 +19,7 @@ const NAV = [
     { to: '/music/statistics', label: 'Estatísticas', icon: BarChart3 },
     { to: '/music/setup', label: 'Instalar no OBS', icon: MonitorPlay },
   ] },
-  { group: 'Na tela', items: [{ to: '/controller', label: 'Controle', icon: Gamepad2 }] },
+  { group: 'Na tela', items: [{ to: '/controller', label: 'Controle', icon: Gamepad2 }, { to: '/keyboard', label: 'Teclas', icon: Keyboard }] },
   { group: 'Conta', items: [
     { to: '/assets', label: 'Meus arquivos', icon: Images },
     { to: '/integrations', label: 'Integrações', icon: Plug },

@@ -27,8 +27,8 @@ export const THEMES = {
     palette: { accent: '#FF6675', accent2: '#F0485C', text: '#FFFFFF', dim: '#E3A9B0', bg: '#0B0708', surface: '#260A0F' },
     font: 'Barlow Semi Condensed', italic: true, skew: -9, radius: 4, stripes: true, panelColors: ['#0B0708', '#17070B', '#3C0913'], border: '#E018308C', barGlow: true,
   },
-  reborn: {
-    name: 'Reborn', description: 'Azul-escuro e branco, esportivo e moderno.',
+  reborn: {  // id kept: saved widgets use it
+    name: 'Oceano', description: 'Azul-escuro e branco, esportivo e moderno.',
     palette: { accent: '#FFFFFF', accent2: '#6EC1FF', text: '#FFFFFF', dim: '#B0C4E8', bg: '#0A1838', surface: '#16295C' },
     font: 'Barlow Semi Condensed', italic: true, skew: -9, radius: 4, stripes: true, panelColors: ['#0A1838', '#0E2250', '#133377'], border: '#6EC1FF38', barGlow: true,
   },

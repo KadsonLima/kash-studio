@@ -8,6 +8,8 @@ import { Spinner, ToastProvider } from './shell/ui.tsx';
 const p = <T,>(f: () => Promise<{ default: T }>) => lazy(f as never);
 const OverlayPage = p(() => import('./overlay/OverlayPage.tsx'));
 const ControllerOverlay = p(() => import('./controller/ControllerOverlay.tsx'));
+const KeyboardOverlay = p(() => import('./keyboard/KeyboardOverlay.tsx'));
+const KeyboardPage = p(() => import('./keyboard/KeyboardPage.tsx'));
 const ControllerPage = p(() => import('./controller/ControllerPage.tsx'));
 const AppShell = p(() => import('./shell/AppShell.tsx'));
 const Landing = p(() => import('./pages/Landing.tsx'));
@@ -34,6 +36,7 @@ function App() {
       {/* OBS browser source: no session, no shell, only the renderer */}
       <Route path="/overlay/music/:token" element={<OverlayPage />} />
       <Route path="/overlay/controller/:token" element={<ControllerOverlay />} />
+      <Route path="/overlay/keyboard/:token" element={<KeyboardOverlay />} />
       <Route path="*" element={<SessionProvider><ToastProvider><Suspense fallback={<Spinner />}><Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
@@ -50,6 +53,7 @@ function App() {
           <Route path="/music/statistics" element={<Statistics />} />
           <Route path="/music/setup" element={<Setup />} />
           <Route path="/controller" element={<ControllerPage />} />
+          <Route path="/keyboard" element={<KeyboardPage />} />
           <Route path="/assets" element={<Assets />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/settings" element={<Settings />} />

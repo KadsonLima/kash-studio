@@ -6,7 +6,7 @@ Um tema é só dados: uma paleta + uma "aparência" (fonte, inclinação, listra
 |---|---|---|---|
 | Clássico | `musica-overlay.html` | `#FFBF00` / `#E5A000` / `#F5F5F5` / `#121212` | Inter, cantos arredondados, sem inclinação |
 | Dragão | `musica-overlay-dragao.html` | `#FF6675` / `#F0485C` / `#FFFFFF` / `#0B0708` | Barlow Semi Condensed itálico, inclinação −9°, listras diagonais, brilho na barra |
-| Reborn | `musica-overlay-reborn.html` | `#FFFFFF` / `#6EC1FF` / `#FFFFFF` / `#0A1838` | Igual ao Dragão em azul-escuro |
+| Oceano | `musica-overlay-reborn.html` | `#FFFFFF` / `#6EC1FF` / `#FFFFFF` / `#0A1838` | Igual ao Dragão em azul-escuro |
 
 Também há Neon, Roxo, Ouro, Arcade, Pôster e Claro, criados aqui. As medidas dos três primeiros vieram do legado (ver LEGACY_ANALYSIS.md); no Dragão o texto passou de vermelho para branco, para dar leitura. Um teste exige contraste mínimo de 4,5 em todos os temas.
 

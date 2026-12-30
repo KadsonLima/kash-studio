@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Gamepad2, RotateCcw, Upload } from 'lucide-react';
 import { CONTROLLER_COLOR_KEYS, CONTROLLER_MODELS, CONTROLLER_SKINS, CONTROLLER_SKIN_IDS, CONTROLLER_STYLES, DEFAULT_CONTROLLER, THEMES, THEME_IDS, controllerCanvas, controllerColors, type ControllerConfig, type ControllerModel, type ControllerStyle } from '@kash/contracts';
 import { api } from '../lib/api.ts';
+import { uploadSheet } from '../lib/pieces.ts';
 import { Button, Card, Field, PageHeader, Pill, Select, Spinner, Toggle, useAction } from '../shell/ui.tsx';
 import { CopyUrl } from '../shell/music.tsx';
 import { ArtCard } from './ArtCard.tsx';
@@ -43,9 +44,7 @@ export default function ControllerPage() {
   const publish = () => run('save', async () => {
     let next = c;
     if (local && c.art) {
-      const fd = new FormData();
-      fd.append('name', 'Minha arte do controle'); fd.append('category', 'controle'); fd.append('file', local.blob, 'controle');
-      next = { ...c, art: { ...c.art, asset: (await api<{ id: string }>('/api/assets', { form: fd })).id } };
+      next = { ...c, art: { ...c.art, asset: await uploadSheet(local.blob, 'Minha arte do controle', 'controle') } };
       setC(next); setLocal(null);
     }
     await api('/api/controller', { method: 'PUT', body: next });

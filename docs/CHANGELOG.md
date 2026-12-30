@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.0
+- O tema azul-escuro agora se chama Oceano.
+- Teclas na tela: widget de WASD e outras teclas, lidas por um script do próprio OBS (Windows). Aceita o desenho da pessoa: um para todas as teclas ou um por tecla.
+
 ## 0.4.1
 - Arte própria: o que não for enviado vem do modelo padrão, então dá para mandar só o corpo.
 
@@ -31,7 +35,7 @@
 Primeira versão do Kash Studio / Kash Music, a partir dos três widgets em `legacy/`.
 
 - Monorepo: `packages/contracts`, `packages/music-engine`, `apps/api`, `apps/web`.
-- Motor de música único com os três temas como dados (Clássico, Dragão, Reborn) e três apresentações.
+- Motor de música único com os três temas como dados (Clássico, Dragão, Oceano) e três apresentações.
 - Login com a Twitch, chat via EventSub, respostas via Helix (não validados com a Twitch real).
 - Painel: fila, simulador de chat, editor visual, temas, playlists, comandos, permissões, arquivos, estatísticas, integrações, guia do OBS, configurações, admin.
 - Widget do OBS com token revogável, papéis player/mirror e `playId`.

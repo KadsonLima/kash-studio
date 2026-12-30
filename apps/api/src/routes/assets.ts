@@ -18,7 +18,7 @@ export function sniffImage(b: Buffer): { mime: string; ext: string } | null {
 }
 
 const MAX_SIDE = 4096;
-export const CATEGORIES = ['geral', 'avatar', 'logo', 'moldura', 'fundo', 'decoracao', 'controle'] as const;
+export const CATEGORIES = ['geral', 'avatar', 'logo', 'moldura', 'fundo', 'decoracao', 'controle', 'teclas'] as const;
 
 export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
   const root = resolve(env.STORAGE_DIR);
@@ -75,7 +75,7 @@ export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
       db.savedDesign.findMany({ where: { userId: u.id }, select: { name: true, data: true } }),
     ]);
     const uses = (d: unknown) => JSON.stringify(d).includes(id);
-    if (w.some(x => uses(x.draft) || uses(x.published))) throw new HttpError(409, 'essa imagem está em uso na sua live: troque no editor ou na página Controle e publique antes de apagar');
+    if (w.some(x => uses(x.draft) || uses(x.published))) throw new HttpError(409, 'essa imagem está em uso na sua live: troque no editor ou nas páginas Controle ou Teclas e publique antes de apagar');
     const inSaved = saved.find(d => uses(d.data));
     if (inSaved) throw new HttpError(409, `essa imagem está na personalização salva "${inSaved.name}"`);
     await db.asset.delete({ where: { id } });

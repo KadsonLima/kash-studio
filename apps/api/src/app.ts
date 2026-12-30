@@ -12,13 +12,13 @@ import { createResolver } from './resolver.ts';
 import { Runtimes } from './runtime.ts';
 import { TwitchApi } from './twitch.ts';
 import { musicRoutes } from './routes/music.ts';
-import { controllerRoutes } from './routes/controller.ts';
+import { screenRoutes } from './routes/screen.ts';
 import { widgetRoutes } from './routes/widget.ts';
 import { assetRoutes } from './routes/assets.ts';
 import { accountRoutes } from './routes/account.ts';
 import { wsRoutes } from './ws.ts';
 
-export const maskUrl = (u: string) => u.replace(/([?&](?:token|code|state)=)[^&]+/g, '$1***').replace(/(\/overlay\/(?:music|controller)\/)[\w-]+/, '$1***');
+export const maskUrl = (u: string) => u.replace(/([?&](?:token|code|state)=)[^&]+/g, '$1***').replace(/(\/overlay\/(?:music|controller|keyboard)\/)[\w-]+/, '$1***');
 
 export interface AppCtx {
   db: PrismaClient;
@@ -80,7 +80,7 @@ export async function buildApp(env: Env, over: { db?: PrismaClient; resolver?: R
   app.get('/api/health', async () => ({ ok: true }));
   musicRoutes(app, ctx);
   widgetRoutes(app, ctx);
-  controllerRoutes(app, ctx);
+  screenRoutes(app, ctx);
   assetRoutes(app, ctx);
   accountRoutes(app, ctx);
   wsRoutes(app, ctx);

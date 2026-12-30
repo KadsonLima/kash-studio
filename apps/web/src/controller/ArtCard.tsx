@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Download, ImagePlus, Trash2 } from 'lucide-react';
 import { CONTROLLER_PARTS, CONTROLLER_SKINS, CONTROLLER_SKIN_IDS, type ControllerArt, type ControllerSkin } from '@kash/contracts';
+import { save } from '../lib/pieces.ts';
 import { Button, Card, Field, Select, useAction } from '../shell/ui.tsx';
 import { ArtView } from './ArtView.tsx';
 import { buildArt, templateOf, templateZip } from './art.ts';
@@ -12,11 +13,7 @@ export function ArtCard({ art, src, active, onUse, onClear, onArt }: { art: Cont
   const [drag, setDrag] = useState(false);
   const [ignored, setIgnored] = useState<string[]>([]);
   const [filled, setFilled] = useState(0);
-  const download = () => run('zip', async () => {
-    const url = URL.createObjectURL(await templateZip(skin)), a = document.createElement('a');
-    a.href = url; a.download = `controle-${skin}.zip`; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  });
+  const download = () => run('zip', async () => save(await templateZip(skin), `controle-${skin}.zip`));
   const build = (files: File[], complete = false) => run('art', async () => {
     setIgnored([]); setFilled(0);
     const r = await buildArt(files, art && { art, url: src ?? `/media/${art.asset}` }, skin, complete);

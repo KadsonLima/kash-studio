@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DEFAULT_CONTROLLER } from '@kash/contracts';
+import { DEFAULT_CONTROLLER, DEFAULT_KEYBOARD } from '@kash/contracts';
 import { maskUrl } from '../src/app.ts';
 import { login, setup, socket, type Ctx } from './helpers.ts';
 
@@ -62,5 +62,21 @@ describe('controller widget', () => {
     expect(fresh).not.toBe(old);
     expect((await fetch(`${t.base}/api/controller`)).status).toBe(401);
     expect(maskUrl(`/overlay/controller/${fresh}`)).toBe('/overlay/controller/***');
+  });
+
+  it('the keys widget has its own look and address', async () => {
+    const a = await login(t, 'gamer'), keys = await a.get('/api/keyboard'), token = tokenOf(keys.body.overlayUrl);
+    expect(keys.body).toMatchObject({ config: DEFAULT_KEYBOARD, connected: false });
+    expect(keys.body.overlayUrl).toContain('/overlay/keyboard/');
+    const s = socket(`${t.wsBase}/ws/keyboard?token=${token}`);
+    await s.next('config');
+    expect((await a.put('/api/keyboard', { ...DEFAULT_KEYBOARD, layout: 'full' })).status).toBe(200);
+    expect((await s.next('config')).config.layout).toBe('full');
+    expect((await a.put('/api/keyboard', DEFAULT_CONTROLLER)).status).toBe(400);
+    expect((await a.put('/api/keyboard', { ...DEFAULT_KEYBOARD, layout: 'piano' })).status).toBe(400);
+    expect((await a.put('/api/keyboard', { ...DEFAULT_KEYBOARD, skin: 'upload', art: { asset: '7b0c1c0e-8f2b-4b7e-9d53-0a1f6c1f2a11', sheet: [9, 9], parts: { KEY: [0, 0, 9, 9] } } })).body.error).toContain('não existe mais');
+    expect(await socket(`${t.wsBase}/ws/controller?token=${token}`).closed).toBe(4001);
+    expect(maskUrl(`/overlay/keyboard/${token}`)).toBe('/overlay/keyboard/***');
+    s.ws.close();
   });
 });
