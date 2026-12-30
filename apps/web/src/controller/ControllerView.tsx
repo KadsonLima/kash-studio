@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { CONTROLLER_CANVAS, type ControllerConfig, type ControllerModel } from '@kash/contracts';
 import type { PadState } from './pad.ts';
+import { ArtView } from './ArtView.tsx';
+import { SkinView } from './SkinView.tsx';
 
 // One drawing for the editor, the gallery and the OBS overlay. Button numbers follow the browser's standard mapping:
 // 0 bottom, 1 right, 2 left, 3 top, 4/5 shoulders, 6/7 triggers, 8/9 menu, 10/11 stick clicks, 12-15 d-pad, 16 home, 17 touchpad/capture.
@@ -30,7 +32,13 @@ function Symbol({ name, x, y, color }: { name: string; x: number; y: number; col
 const Label = ({ x, y, size, color, children }: { x: number; y: number; size: number; color: string; children: ReactNode }) =>
   <text x={x} y={y} fill={color} fontSize={size} fontWeight={700} fontFamily={FONT} textAnchor="middle" dominantBaseline="central">{children}</text>;
 
-export function ControllerView({ config: c, pad, className }: { config: ControllerConfig; pad: PadState; className?: string }) {
+export function ControllerView({ artSrc, ...p }: { config: ControllerConfig; pad: PadState; className?: string; artSrc?: string }) {
+  const { skin, art, opacity } = p.config;
+  if (skin === 'upload') return art && <ArtView art={art} src={artSrc} opacity={opacity} pad={p.pad} className={p.className} />;
+  return skin === 'custom' ? <Drawing {...p} /> : <SkinView skin={skin} {...p} />;
+}
+
+function Drawing({ config: c, pad, className }: { config: ControllerConfig; pad: PadState; className?: string }) {
   const L = LAYOUT[c.model], k = c.colors, solid = c.style === 'solid';
   const on = (i: number) => pad.buttons[i] > 0;
   const shape = (pressed: boolean, color = k.pressed) => ({

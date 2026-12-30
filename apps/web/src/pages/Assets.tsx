@@ -4,7 +4,7 @@ import { api } from '../lib/api.ts';
 import { Button, Empty, Input, PageHeader, Select, useAction } from '../shell/ui.tsx';
 
 interface Asset { id: string; name: string; category: string; mime: string; size: number; width: number; height: number; createdAt: string }
-const CATS: Record<string, string> = { geral: 'Geral', avatar: 'Avatares', logo: 'Logos', moldura: 'Molduras', fundo: 'Fundos', decoracao: 'Decoração' };
+const CATS: Record<string, string> = { geral: 'Geral', avatar: 'Avatares', logo: 'Logos', moldura: 'Molduras', fundo: 'Fundos', decoracao: 'Decoração', controle: 'Controle' };
 const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1)} MB`;
 
 export default function Assets() {

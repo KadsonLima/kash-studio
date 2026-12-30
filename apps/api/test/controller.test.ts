@@ -19,10 +19,29 @@ describe('controller widget', () => {
     expect((await s.next('config')).config.model).toBe('xbox');
     expect((await a.put('/api/controller', { ...DEFAULT_CONTROLLER, model: 'playstation' })).status).toBe(200);
     expect((await s.next('config')).config.model).toBe('playstation');
-    for (const bad of [{ model: 'atari' }, { colors: { ...DEFAULT_CONTROLLER.colors, body: 'url(x)' } }, { extra: 1 }])
+    const { skin: _, ...older } = DEFAULT_CONTROLLER;
+    expect((await a.put('/api/controller', { ...older, model: 'playstation' })).status).toBe(200);
+    for (const bad of [{ skin: 'xbox-pink' }, { model: 'atari' }, { colors: { ...DEFAULT_CONTROLLER.colors, body: 'url(x)' } }, { extra: 1 }])
       expect((await a.put('/api/controller', { ...DEFAULT_CONTROLLER, ...bad })).status).toBe(400);
     expect((await a.get('/api/controller')).body).toMatchObject({ config: { model: 'playstation' }, connected: true });
     s.ws.close();
+  });
+
+  it('custom art must be an image of the same user and cannot be deleted while in use', async () => {
+    const a = await login(t, 'gamer'), b = await login(t, 'intruso');
+    const fd = new FormData();
+    fd.append('category', 'controle');
+    fd.append('file', new Blob([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')]), 'controle');
+    const img = await (await fetch(`${t.base}/api/assets`, { method: 'POST', headers: { cookie: a.cookie, 'x-kash': '1' }, body: fd })).json() as { id: string; category: string };
+    expect(img.category).toBe('controle');
+    const look = { ...DEFAULT_CONTROLLER, skin: 'upload', art: { asset: img.id, sheet: [1, 1], width: 1, height: 1, parts: { base: [0, 0, 1, 1, 0, 0] } } };
+    expect((await b.put('/api/controller', look)).status).toBe(400);
+    expect((await a.put('/api/controller', look)).status).toBe(200);
+    expect((await a.get('/api/controller')).body.config).toEqual(look);
+    expect((await a.del(`/api/assets/${img.id}`)).status).toBe(409);
+    expect((await a.put('/api/controller', DEFAULT_CONTROLLER)).status).toBe(200);
+    expect((await a.del(`/api/assets/${img.id}`)).status).toBe(200);
+    expect((await a.put('/api/controller', look)).status).toBe(400);
   });
 
   it('music and controller addresses are not interchangeable', async () => {

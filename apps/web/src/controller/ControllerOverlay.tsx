@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { type ControllerConfig, type ControllerMessage } from '@kash/contracts';
+import { controllerCanvas, type ControllerConfig, type ControllerMessage } from '@kash/contracts';
 import { ControllerView } from './ControllerView.tsx';
 import { EMPTY_PAD, watchPad, type PadState } from './pad.ts';
 
@@ -48,5 +48,6 @@ export default function ControllerOverlay() {
 
   if (revoked) return <p style={{ margin: 0, padding: 16, font: "600 18px 'Inter', sans-serif", color: '#fff', background: '#1b1b22' }}>Este link não vale mais. Copie o novo no Kash Studio.</p>;
   if (!config) return null;
-  return <div style={{ width: '100vw', maxWidth: 'calc(100vh * 1.6)', opacity: hidden ? 0 : 1, transition: 'opacity .5s' }}><ControllerView config={config} pad={pad} /></div>;
+  const { width, height } = controllerCanvas(config);
+  return <div style={{ width: '100vw', maxWidth: `calc(100vh * ${width / height})`, opacity: hidden ? 0 : 1, transition: 'opacity .5s' }}><ControllerView config={config} pad={pad} /></div>;
 }

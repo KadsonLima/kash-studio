@@ -36,6 +36,7 @@ export function controllerRoutes(app: FastifyInstance, { db, env }: AppCtx) {
   app.put('/api/controller', async req => {
     const u = requireUser(req), r = ControllerConfigSchema.safeParse(req.body);
     if (!r.success) throw new HttpError(400, r.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).slice(0, 5).join('; '));
+    if (r.data.art && !(await db.asset.count({ where: { id: r.data.art.asset, userId: u.id } }))) throw new HttpError(400, 'a imagem da sua arte não existe mais: envie as peças de novo');
     const w = await widgetOf(u.id);
     await db.widget.update({ where: { id: w.id }, data: { draft: json(r.data), published: json(r.data), publishedAt: new Date() } });
     tell(u.id, { type: 'config', config: r.data });

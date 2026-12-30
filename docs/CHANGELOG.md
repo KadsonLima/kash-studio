@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+- Controle na tela: oito visuais realistas (Xbox One, DualShock 4 e DualSense) do projeto aberto e7d/gamepad-viewer, licença MIT.
+- Controle com a sua arte: baixar um modelo em PNG separados, editar e enviar as peças de volta.
+
 ## 0.3.0 — 2026-12-30
 - Novo widget **Controle na tela**: mostra botões e analógicos na live (Xbox, PlayStation, Switch Pro; três estilos; nove cores prontas). A leitura acontece no OBS, nada do que é apertado vai para o servidor.
 - O link de um tipo de widget não serve mais para abrir a conexão de outro.
