@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.0
+- Playlists: com a fila vazia e a playlist reserva desligada, o canal pode continuar com músicas parecidas com a última que tocou. Vem desligado. Respeita músicas e palavras bloqueadas e a duração máxima, e não repete o que tocou há pouco.
+
 ## 0.8.1
 - Corrigido: pular músicas podia deixar a próxima pausada. O YouTube avisa a pausa da música antiga já com a nova carregada; agora só conta a pausa de uma música que começou, e que dura. Vale também para widgets já abertos no OBS.
 - Fila e player: botão para bloquear a música que está tocando, e uma lista das últimas que tocaram com o mesmo botão. Um clique, com opção de desfazer.

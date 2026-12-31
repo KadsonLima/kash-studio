@@ -11,6 +11,7 @@ function fakeResolver(over: Partial<Resolver> = {}): Resolver {
     videos: async ids => new Map(ids.map(id => [id, id === vid(66) ? null : ({ title: `Song ${id}`, durationSec: 200 } as VideoInfo)])),
     spotifyTitle: async () => 'Spotify Song',
     playlist: async () => [vid(10), vid(11), vid(11), vid(12), vid(13), vid(14)],
+    related: async () => [],
     lyrics: async () => [[1, 'oi']],
     ...over,
   };
@@ -464,4 +465,72 @@ it('a pause that belongs to the song that just left does not pause the new one',
   expect(e.publicState().paused).toBe(true);
   e.playerPaused(id, false);
   expect(e.publicState().paused).toBe(false);
+});
+
+describe('similar songs when the queue ends', () => {
+  const song = (n: number, over = {}) => ({ videoId: vid(n), title: `Parecida ${n}`, durationSec: 200, ...over });
+  const flush = () => new Promise(r => setTimeout(r));
+  const cur = (e: MusicEngine) => e.publicState().current;
+  const end = (e: MusicEngine) => e.playerEnded(e.publicState().playId);
+  const start = (e: MusicEngine) => e.playerStarted(e.publicState().playId, 200, '');
+  const setup = (list = [song(21), song(22)], over: Partial<MusicSettings> = {}) => {
+    const asked: string[] = [];
+    const e = make({ relatedWhenEmpty: true, ...over }, fakeResolver({ related: async id => { asked.push(id); return id === vid(1) ? list : [song(31)]; } }));
+    return { e, asked };
+  };
+
+  it('goes on without silence, does not repeat, and continues from the last one when used up', async () => {
+    const { e, asked } = setup([song(1), song(21), song(22), song(23, { title: 'Parecida 21 (Letra)' })]);
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    await start(e); await flush();
+    end(e);
+    expect(cur(e)).toMatchObject({ videoId: vid(21), source: 'related', requester: null });  // no wait
+    end(e); expect(cur(e)?.videoId).toBe(vid(22));
+    end(e); await flush();
+    expect(cur(e)?.videoId).toBe(vid(31));
+    expect(asked).toEqual([vid(1), vid(22)]);
+  });
+
+  it('skips blocked, long and live ones; a request cuts in and becomes the new start', async () => {
+    const { e, asked } = setup([song(21), song(22, { title: 'Proibida' }), song(23, { durationSec: 9000 }), song(24, { live: true }), song(26, { durationSec: 30 }), song(25)]);
+    e.settings.rules.blockedVideos = [vid(21)]; e.settings.rules.blockedKeywords = ['proibida'];
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    end(e); await flush();
+    expect(cur(e)?.videoId).toBe(vid(25));
+    await e.handleChat(viewer, `!musica ${link(2)}`);
+    expect(cur(e)?.videoId).toBe(vid(2));
+    end(e); await flush();
+    expect(asked.at(-1)).toBe(vid(2));
+  });
+
+  it('off by default, gives way to the backup playlist, and stops when turned off', async () => {
+    const off = setup(undefined, { relatedWhenEmpty: false });
+    await off.e.handleChat(viewer, `!musica ${link(1)}`); end(off.e); await flush();
+    expect(cur(off.e)).toBeNull();
+    off.e.updateSettings({ ...off.e.settings, relatedWhenEmpty: true }); await flush();
+    expect(cur(off.e)?.source).toBe('related');
+    off.e.updateSettings({ ...off.e.settings, relatedWhenEmpty: false }); await flush();
+    expect(cur(off.e)).toBeNull();
+    const fb = setup(undefined, { fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: true } });
+    fb.e.setFallback([{ videoId: vid(50) }]);
+    await fb.e.handleChat(viewer, `!musica ${link(1)}`); await start(fb.e); end(fb.e); await flush();
+    expect(cur(fb.e)?.source).toBe('fallback');
+    expect(fb.asked).toEqual([]);
+  });
+
+  it('finding nothing does not ask again and again; a request during the search wins', async () => {
+    const { e, asked } = setup([]);
+    e.setPlayerConnected(true);
+    await e.handleChat(viewer, `!musica ${link(1)}`); end(e); await flush();
+    for (let i = 0; i < 5; i++) { e.checkStuck(); await flush(); }
+    expect(asked).toHaveLength(1);
+    clock += 61_000; e.checkStuck(); await flush();
+    expect(asked).toHaveLength(2);
+    let answer!: (v: { videoId: string; title: string }[]) => void;
+    const slow = make({ relatedWhenEmpty: true }, fakeResolver({ related: () => new Promise(r => { answer = r; }) }));
+    await slow.handleChat(viewer, `!musica ${link(1)}`); end(slow);
+    await slow.handleChat(viewer, `!musica ${link(2)}`);
+    answer([song(21)]); await flush();
+    expect(cur(slow)?.videoId).toBe(vid(2));
+  });
 });

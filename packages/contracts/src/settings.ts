@@ -68,6 +68,8 @@ export const MusicSettingsSchema = z.object({
     // true: a chat request cuts the fallback track (legacy behaviour); false: waits for it to end
     interruptForRequests: z.boolean(),
   }),
+  // empty queue and no backup playlist: keep going with songs similar to the last one. default: pages open since before it existed
+  relatedWhenEmpty: z.boolean().default(false),
   pauseWhenHidden: z.boolean(),
 }).superRefine((s, ctx) => {
   const seen = new Map<string, string>();
@@ -113,6 +115,7 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   },
   lyricsEnabled: false,
   fallback: { enabled: false, playlistId: null, shuffle: true, interruptForRequests: true },
+  relatedWhenEmpty: false,
   pauseWhenHidden: false,
 };
 

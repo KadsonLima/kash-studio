@@ -1,5 +1,6 @@
 import type { CommandId, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, TrackSource } from '@kash/contracts';
-import { COMMAND_IDS } from '@kash/contracts';
+import { COMMAND_IDS, isAuto } from '@kash/contracts';
+import { cleanTitle } from './lyrics.ts';
 import { isSpotifyCollection, looksLikeLink, spotifyTrackId, youtubePlaylistId, youtubeVideoId } from './links.ts';
 
 export interface VideoInfo { title: string; durationSec?: number; live?: boolean }
@@ -17,6 +18,8 @@ export interface Resolver {
   spotifyTitle(trackId: string): Promise<string | null>;
   /** throws SearchUnavailable when playlists are not configured */
   playlist(listId: string, max: number): Promise<string[]>;
+  /** songs similar to this one, best first; empty when nothing is known about it */
+  related(videoId: string, title: string): Promise<({ videoId: string } & VideoInfo)[]>;
   lyrics(title: string, durationSec: number, videoId: string): Promise<[number, string][] | null>;
 }
 
@@ -35,6 +38,8 @@ export interface Snapshot {
   history: Track[];
   fallbackIndex: number;
   ranking: Record<string, { name: string; count: number }>;
+  seed?: FallbackItem;                      // the last song somebody chose: similar songs start from it
+  recent?: FallbackItem[];                  // what played lately, so similar songs do not repeat
   lyricsOffsets?: Record<string, number>;  // by video, so an adjusted song stays adjusted
 }
 
@@ -55,11 +60,15 @@ export interface EngineOptions {
   now?: () => number;
 }
 
-const HISTORY = 20;
+const HISTORY = 20, RECENT = 100;
+const RELATED_MIN_SEC = 60;       // shorter ones are clips, not songs
+const RELATED_RETRY_MS = 60_000;  // after finding nothing (or no answer)
 /** a playing track whose position does not move for this long is stuck (ads and slow networks take less) */
 export const STUCK_MS = 90_000;
 // after this many in a row the player is the problem (e.g. autoplay blocked), not the songs: stop eating the queue
 const MAX_STUCK_IN_A_ROW = 2;
+/** the same song published twice (clip, lyric video, live) counts as one */
+const songName = (t = '') => cleanTitle(t).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 let keySeq = 0;
 const newKey = () => `${Date.now().toString(36)}${(++keySeq).toString(36)}`;
 export const emptySnapshot = (): Snapshot =>
@@ -74,6 +83,9 @@ export class MusicEngine {
   private searching = false;
   private cooldowns = new Map<string, number>();
   private fallback: FallbackItem[] = [];
+  private related: { seed: string; items: FallbackItem[] } | null = null;
+  private relatedLoading = '';
+  private relatedRetryAt = 0;
   private beat = { position: -1, at: 0 };
   private stuckInRow = 0;
   private startedFor = -1;     // last playId the player said it was playing
@@ -285,7 +297,7 @@ export class MusicEngine {
     return this.settings.rules.blockedKeywords.some(k => t.includes(k.toLowerCase()));
   }
   private taken() {
-    return new Set(this.settings.rules.allowDuplicates ? [] : [this.s.current, ...this.s.queue].filter(t => t && t.source !== 'fallback').map(t => t!.videoId));
+    return new Set(this.settings.rules.allowDuplicates ? [] : [this.s.current, ...this.s.queue].filter(t => t && !isAuto(t.source)).map(t => t!.videoId));
   }
   private countOf(login: string) { return this.s.queue.filter(t => t.requester?.login === login).length; }
 
@@ -296,7 +308,7 @@ export class MusicEngine {
     this.s.queue.splice(at, 0, ...tracks);
   }
 
-  private startsNow() { const cur = this.s.current; return !cur || (cur.source === 'fallback' && this.settings.fallback.interruptForRequests); }
+  private startsNow() { const cur = this.s.current; return !cur || (isAuto(cur.source) && this.settings.fallback.interruptForRequests); }
   private afterEnqueue() {
     if (this.startsNow()) this.next('finished');
     else this.changed();
@@ -333,9 +345,48 @@ export class MusicEngine {
     if (old) {
       this.fx.event(reason === 'finished' ? 'music.finished' : reason === 'skipped' ? 'music.skipped' : 'music.failed',
         { videoId: old.videoId, title: old.title, login: old.requester?.login, source: old.source });
-      if (old.source !== 'fallback') { this.s.history.push(old); if (this.s.history.length > HISTORY) this.s.history.shift(); }
+      if (!isAuto(old.source)) { this.s.history.push(old); if (this.s.history.length > HISTORY) this.s.history.shift(); }
     }
-    this.start(this.s.queue.shift() ?? this.nextFallback());
+    const t = this.s.queue.shift() ?? this.nextFallback() ?? this.nextRelated();
+    this.start(t);
+    if (!t) void this.loadRelated();
+  }
+
+  // ───────────── similar songs ─────────────
+  private blocked(v: FallbackItem) { return this.settings.rules.blockedVideos.includes(v.videoId) || this.hitsKeyword(v.title ?? ''); }
+  /** the song to look around: the last one somebody chose, unless it was blocked */
+  private seed(): FallbackItem | undefined {
+    const s = this.s.seed ?? this.s.history.at(-1);
+    return s && this.blocked(s) ? this.s.history.findLast(t => !this.blocked(t)) ?? s : s;
+  }
+  private nextRelated(): Track | null {
+    if (!this.settings.relatedWhenEmpty || !this.related || this.related.seed !== this.seed()?.videoId) return null;
+    const played = new Set((this.s.recent ?? []).flatMap(r => [r.videoId, songName(r.title)]));
+    for (let v = this.related.items.shift(); v; v = this.related.items.shift()) {
+      if (this.blocked(v) || played.has(v.videoId) || (v.title && played.has(songName(v.title)))) continue;
+      return { key: newKey(), videoId: v.videoId, title: v.title ?? '', requester: null, source: 'related' };
+    }
+    const last = this.s.recent?.at(-1);  // used up: go on from where it got to
+    if (last) this.s.seed = last;
+    return null;
+  }
+  /** fetched while the song before is still playing when possible, so there is no silence; starts one if nothing plays */
+  private async loadRelated() {
+    const seed = this.seed();
+    if (!this.settings.relatedWhenEmpty || !seed || this.relatedLoading === seed.videoId || this.now() < this.relatedRetryAt) return;
+    if (this.related?.seed !== seed.videoId) {
+      this.relatedLoading = seed.videoId;
+      const found = await this.r.related(seed.videoId, seed.title ?? '').catch(() => []);
+      if (this.relatedLoading !== seed.videoId) return;  // a newer song took over
+      this.relatedLoading = '';
+      const { minDurationSec: min, maxDurationSec: max } = this.settings.rules;
+      const items = found.filter(v => !v.live && (v.durationSec === undefined || (v.durationSec >= Math.max(min, RELATED_MIN_SEC) && v.durationSec <= max)));
+      if (!items.length) { this.relatedRetryAt = this.now() + RELATED_RETRY_MS; return; }
+      this.related = { seed: seed.videoId, items };
+    }
+    if (this.s.current || this.s.queue.length) return;
+    const t = this.nextRelated();
+    if (t) this.start(t); else this.relatedRetryAt = this.now() + RELATED_RETRY_MS;
   }
 
   private start(t: Track | null) {
@@ -346,13 +397,18 @@ export class MusicEngine {
     this.lyrics = null;
     this.searching = false;
     this.beat = { position: -1, at: this.now() };
-    if (t && t.source !== 'fallback') {
+    if (t && !isAuto(t.source)) {
       // counts when the track starts, not on request, so request-and-remove does not climb the ranking (legacy rule)
       if (t.requester && t.requester.login !== this.channel && t.source !== 'panel' && !t.counted) {
         t.counted = true;  // going back to it does not count again
         const r = (this.s.ranking[t.requester.login] ??= { name: t.requester.name, count: 0 });
         r.name = t.requester.name; r.count++;
       }
+    }
+    if (t) {
+      const song = { videoId: t.videoId, title: t.title };
+      this.s.recent = [...(this.s.recent ?? []), song].slice(-RECENT);
+      if (t.source !== 'related') { this.s.seed = song; this.relatedRetryAt = 0; }
     }
     if (t) this.fx.event('music.started', { videoId: t.videoId, title: t.title, login: t.requester?.login, name: t.requester?.name, source: t.source });
     this.changed();
@@ -361,7 +417,7 @@ export class MusicEngine {
   back() {
     if (!this.s.history.length) { if (this.s.current) this.fx.seek(this.s.playId, 0); return; }
     const cur = this.s.current;
-    if (cur && cur.source !== 'fallback') this.s.queue.unshift(cur);
+    if (cur && !isAuto(cur.source)) this.s.queue.unshift(cur);
     this.start(this.s.history.pop()!);
   }
 
@@ -457,10 +513,10 @@ export class MusicEngine {
   setRequestsOpen(open: boolean) { this.settings.rules.requestsOpen = open; this.changed(); }
   resetRanking() { this.s.ranking = {}; this.fx.event('ranking.reset', {}); this.changed(); }
   updateSettings(s: MusicSettings) {
-    const fallbackWasOn = this.settings.fallback.enabled;
+    const fallbackWasOn = this.settings.fallback.enabled, relatedWasOn = this.settings.relatedWhenEmpty;
     this.settings = s;
-    if (this.s.current?.source === 'fallback' && !s.fallback.enabled) this.next('skipped');
-    else if (!fallbackWasOn && s.fallback.enabled && !this.s.current) this.next('finished');
+    if ((this.s.current?.source === 'fallback' && !s.fallback.enabled) || (this.s.current?.source === 'related' && !s.relatedWhenEmpty)) this.next('skipped');
+    else if (((!fallbackWasOn && s.fallback.enabled) || (!relatedWasOn && s.relatedWhenEmpty)) && !this.s.current) this.next('finished');
     else this.changed();
   }
 
@@ -473,11 +529,12 @@ export class MusicEngine {
     if (!cur.title && title) cur.title = title.slice(0, 300);
     if (duration) cur.durationSec = Math.round(duration);
     const r = this.settings.rules;
-    if (cur.source !== 'fallback' && duration > r.maxDurationSec) {
+    if (!isAuto(cur.source) && duration > r.maxDurationSec) {
       this.say('error', `⏱️ Passa de ${Math.round(r.maxDurationSec / 60)} min, pulando`);
       return this.next('skipped');
     }
     this.changed();
+    if (!this.s.queue.length && !this.settings.fallback.enabled) void this.loadRelated();
     await this.loadLyrics();
   }
   /** once per track; also runs from the progress reports, so it works when turned on (or restarted) mid-song */
@@ -510,13 +567,14 @@ export class MusicEngine {
     void this.loadLyrics();
     // livestreams that got past the request check (no API key) never end by themselves
     const max = this.settings.rules.maxDurationSec;
-    if (cur.source !== 'fallback' && position > max + 30) {
+    if (!isAuto(cur.source) && position > max + 30) {
       this.say('error', `⏱️ Passou de ${Math.round(max / 60)} min, pulando`);
       this.next('skipped');
     }
   }
   /** called every few seconds while a player is connected: skips a track that is not moving */
   checkStuck() {
+    if (!this.s.current && this.playerConnected && !this.settings.fallback.enabled) void this.loadRelated();
     if (!this.s.current || this.s.paused || !this.playerConnected) { this.beat.at = this.now(); return; }
     if (this.now() - this.beat.at < STUCK_MS || this.stuckInRow >= MAX_STUCK_IN_A_ROW) return;
     this.stuckInRow++;
@@ -529,7 +587,7 @@ export class MusicEngine {
     if (playId !== this.s.playId || !cur) return;
     // drop it from the fallback list so a blocked video does not come back every lap
     if (cur.source === 'fallback') this.dropFallback(cur.videoId);
-    else this.say('error', '⚠️ Esse vídeo não deixa tocar fora do YouTube, pulando');
+    else if (cur.source !== 'related') this.say('error', '⚠️ Esse vídeo não deixa tocar fora do YouTube, pulando');
     this.next('failed');
   }
   /** changing songs makes YouTube pause the old one, and that can arrive tagged as the new one: only a song that started can be paused */

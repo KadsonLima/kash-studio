@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import type { WidgetDesign } from './design.ts';
 
-export type TrackSource = 'chat' | 'panel' | 'playlist' | 'fallback';
+export type TrackSource = 'chat' | 'panel' | 'playlist' | 'fallback' | 'related';
+/** nobody asked for it: the backup playlist or a song similar to the last one */
+export const isAuto = (s: TrackSource) => s === 'fallback' || s === 'related';
 
 export interface PublicTrack {
   key: string;            // unique per queue entry (the same video can be queued twice)

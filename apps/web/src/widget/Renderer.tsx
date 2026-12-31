@@ -98,6 +98,7 @@ function Content({ c, ctx }: { c: WidgetComponent; ctx: RenderCtx }) {
       return <div key={cur?.key} className={`kw-clamp kw-enter-${c.enter}`} style={clamp(c.text.maxLines)}>
         {!cur ? d.states.idleSubtitle
           : cur.source === 'fallback' ? `playlist do canal · peça a sua com ${s.commandNames.request}`
+          : cur.source === 'related' ? `parecida com a última · peça a sua com ${s.commandNames.request}`
           : cur.requester ? <>pedido por <H c={c} p={p}>@{cur.requester.name}</H></> : ''}
       </div>;
     case 'progress': {

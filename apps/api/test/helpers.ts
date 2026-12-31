@@ -13,6 +13,7 @@ export const fakeResolver: Resolver = {
   videos: async ids => new Map(ids.map(id => [id, id === 'vid66666666' ? null : ({ title: `Song ${id}`, durationSec: 180 } as VideoInfo)])),
   spotifyTitle: async () => 'x',
   playlist: async (id, max) => (id.startsWith('RD') ? [] : id.startsWith('PLbig') ? Array.from({ length: 600 }, (_, i) => `big${String(i).padStart(8, '0')}`) : ['pl000000001', 'pl000000002']).slice(0, max),
+  related: async () => [{ videoId: 'rel00000001', title: 'Parecida', durationSec: 180 }],
   lyrics: async () => null,
 };
 

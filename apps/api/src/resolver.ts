@@ -27,9 +27,24 @@ export const isoSeconds = (d: string) => {
 // a name search costs 100 of the 10,000 daily units, so repeated requests reuse the answer
 const SEARCH_TTL_MS = 7 * 864e5, EMPTY_TTL_MS = 3600e3, SEARCH_CACHE = 1000;
 
+// similar songs come from the mix YouTube makes for each video. It also puts the same few songs in everybody's mix:
+// whatever is in two or more of the mixes of these unrelated songs is one of those
+const MIX_REFERENCES = ['kJQP7kiw5Fk', '9bZkp7q19f0', 'JGwWNGJdvx8', '60ItHLz5WEA'];
+const MIX_TTL_MS = 864e5, MIX_CACHE = 300;
+
 export function createResolver(apiKey: string): Resolver {
   const found = new Map<string, { videoId: string | null; until: number }>();
   const key = encodeURIComponent(apiKey);
+  const mixes = new Map<string, { ids: string[]; until: number }>();
+  const cached = async (id: string, load: () => Promise<string[]>) => {
+    const hit = mixes.get(id);
+    if (hit && hit.until > Date.now()) return hit.ids;
+    const ids = await load();
+    mixes.delete(id);
+    if (ids.length) mixes.set(id, { ids, until: Date.now() + MIX_TTL_MS });
+    if (mixes.size > MIX_CACHE) mixes.delete(mixes.keys().next().value!);
+    return ids;
+  };
   const channels = new Map<string, string>();  // who published each video: often the only place the artist is named
   const remember = (id: string, name: unknown) => {
     if (typeof name !== 'string') return;
@@ -104,6 +119,24 @@ export function createResolver(apiKey: string): Resolver {
         page = data.nextPageToken;
       }
       return ids.slice(0, max);
+    },
+
+    async related(videoId, title) {
+      if (!apiKey) throw new SearchUnavailable();
+      if (!ID.test(videoId)) return [];
+      const mix = (id: string) => cached(id, () => this.playlist(`RD${id}`, 50));
+      const [own, ...others] = await Promise.all([mix(videoId), ...MIX_REFERENCES.map(mix)]);
+      let ids = own.filter(id => others.filter(o => o.includes(id)).length < 2);
+      // small videos have no mix: other songs with that name or artist
+      const q = cleanTitle(title);
+      if (!ids.length && q) ids = await cached(`q:${videoId}`, async () => {
+        apiUsage.youtubeUnits += 100;
+        const { data } = await getJson(`${YT}/search?part=id&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=25&q=${encodeURIComponent(q.slice(0, 200))}&key=${key}`);
+        return (data?.items ?? []).map((i: any) => i.id?.videoId).filter((id: unknown) => typeof id === 'string' && ID.test(id));
+      });
+      ids = [...new Set(ids)].filter(id => id !== videoId);
+      const info = await this.videos(ids);
+      return ids.filter(id => info.get(id) !== null).map(id => ({ videoId: id, title: '', ...info.get(id) }));
     },
 
     async lyrics(title, duration, videoId) {

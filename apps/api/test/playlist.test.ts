@@ -43,3 +43,14 @@ it('blocks the song that is playing: skips it, refuses it, and can undo', async 
   await add('aaaaaaaaaaa');
   expect((await a.get('/api/music/state')).body.queue).toHaveLength(1);
 });
+
+it('similar songs: the switch is saved, starts one with the queue empty, and old pages can still save', async () => {
+  const a = await login(t, 'parecidas');
+  await a.post('/api/music/request', { text: 'https://youtu.be/aaaaaaaaaaa' });
+  await a.post('/api/music/control', { action: 'skip' });
+  expect((await a.get('/api/music/state')).body.current).toBeNull();
+  expect((await a.call('PATCH', '/api/music/settings', { relatedWhenEmpty: true })).body.relatedWhenEmpty).toBe(true);
+  expect((await a.get('/api/music/state')).body.current).toMatchObject({ videoId: 'rel00000001', source: 'related' });
+  const { relatedWhenEmpty: _new, ...old } = (await a.get('/api/music/settings')).body;
+  expect((await a.put('/api/music/settings', old)).status).toBe(200);
+});

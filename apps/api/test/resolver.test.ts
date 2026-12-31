@@ -31,3 +31,28 @@ describe('youtube resolver', () => {
     expect([...m.values()].map(x => !!x?.live)).toEqual([true, true, false]);
   });
 });
+
+describe('similar songs', () => {
+  const id = (c: string) => c.repeat(11);
+  const youtube = (mixes: Record<string, string[]>, found: string[] = []) => vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const u = new URL(url), json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status });
+    if (u.pathname.endsWith('/search')) return json({ items: found.map(videoId => ({ id: { videoId } })) });
+    if (u.pathname.endsWith('/videos')) return json({ items: u.searchParams.get('id')!.split(',').map(v => ({ id: v, snippet: { title: v }, contentDetails: { duration: 'PT3M' }, status: { embeddable: v !== id('n') } })) });
+    const list = mixes[u.searchParams.get('playlistId')!.slice(2)];
+    return list ? json({ items: list.map(videoId => ({ contentDetails: { videoId } })) }) : json({}, 404);
+  }));
+  const calls = (part: string) => (fetch as any).mock.calls.filter(([u]: [string]) => u.includes(part)).length;
+
+  it("uses the video's mix, without itself, what cannot play and what is in every mix; asks once", async () => {
+    youtube({ [id('a')]: [id('a'), id('b'), id('x'), id('n'), id('c')], kJQP7kiw5Fk: [id('x'), id('b')], '9bZkp7q19f0': [id('x')] });
+    const r = createResolver('k');
+    expect((await r.related(id('a'), 'Song')).map(v => v.videoId)).toEqual([id('b'), id('c')]);
+    await r.related(id('a'), 'Song');
+    expect(calls('playlistItems')).toBe(7);  // the two references without a mix are asked again expect(calls('/search')).toBe(0);
+  });
+
+  it('without a mix, searches the name', async () => {
+    youtube({}, [id('d')]);
+    expect(await createResolver('k').related(id('a'), 'Song')).toMatchObject([{ videoId: id('d'), durationSec: 180 }]);
+  });
+});

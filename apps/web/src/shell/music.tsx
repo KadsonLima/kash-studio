@@ -24,7 +24,7 @@ export function WidgetPreview({ design, state, progress, notices = [], maxScale 
   </div>;
 }
 
-export const SOURCE_LABEL: Record<string, string> = { chat: 'chat', panel: 'painel', playlist: 'playlist do chat', fallback: 'playlist reserva' };
+export const SOURCE_LABEL: Record<string, string> = { chat: 'chat', panel: 'painel', playlist: 'playlist do chat', fallback: 'playlist reserva', related: 'parecida com a última' };
 
 export function useControl() {
   const live = useLive();

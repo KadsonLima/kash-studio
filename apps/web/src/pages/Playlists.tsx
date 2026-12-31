@@ -16,16 +16,19 @@ export default function Playlists() {
   const load = () => Promise.all([api<Playlist[]>('/api/playlists').then(setLists), api<MusicSettings>('/api/music/settings').then(setSettings)]);
   useEffect(() => { void load(); }, []);
 
-  const saveFallback = (f: Partial<MusicSettings['fallback']>) => settings && run('fb', async () => setSettings(await api('/api/music/settings', { method: 'PATCH', body: { fallback: f } })), 'Playlist reserva atualizada');
+  const save = (body: object, done: string) => settings && run('fb', async () => setSettings(await api('/api/music/settings', { method: 'PATCH', body })), done);
+  const saveFallback = (f: Partial<MusicSettings['fallback']>) => save({ fallback: f }, 'Playlist reserva atualizada');
   const fb = settings?.fallback;
 
   return <>
     <PageHeader title="Playlists" sub="A playlist reserva toca quando ninguém pediu nada. Pedidos do chat sempre têm prioridade." />
-    {fb && <Card title="Playlist reserva" className="mb-6">
+    {fb && <Card title="Quando a fila acabar" className="mb-6">
       <div className="grid gap-x-8 md:grid-cols-2">
         <Toggle label="Tocar a playlist reserva com a fila vazia" checked={fb.enabled} disabled={!fb.playlistId} hint={!fb.playlistId ? 'Escolha uma playlist abaixo primeiro.' : undefined} onChange={v => saveFallback({ enabled: v })} />
+        <Toggle label="Tocar músicas parecidas com a última" checked={settings.relatedWhenEmpty} onChange={v => save({ relatedWhenEmpty: v }, v ? 'Músicas parecidas ligadas' : 'Músicas parecidas desligadas')}
+          hint={fb.enabled ? 'Só entra com a playlist reserva desligada.' : 'O YouTube escolhe a partir da última música. Bloqueadas e repetidas ficam de fora.'} />
         <Toggle label="Ordem aleatória" checked={fb.shuffle} onChange={v => saveFallback({ shuffle: v })} hint="Cada volta passa por todas as músicas antes de repetir." />
-        <Toggle label="Pedido corta a música reserva" checked={fb.interruptForRequests} onChange={v => saveFallback({ interruptForRequests: v })} hint="Desligado: o pedido espera a música reserva terminar." />
+        <Toggle label="Pedido corta a música automática" checked={fb.interruptForRequests} onChange={v => saveFallback({ interruptForRequests: v })} hint="Vale para a reserva e para as parecidas. Desligado: o pedido espera a música terminar." />
       </div>
     </Card>}
 
