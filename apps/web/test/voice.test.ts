@@ -49,8 +49,19 @@ it('any wake word works', () => {
   expect(said('fala meu robô pula', 'meu robô')).toEqual(go('skip'));
 });
 
+const SAVED = [{ say: 'site', text: 'https://x' }, { say: 'meu Discord', text: 'https://y' }];
+it('saved messages: only when they are all that was said', () => {
+  const msg = (t: string) => { const o = afterWake(t, 'Jarbas', SAVED); return o === null ? 'nada' : parseVoice(o, SAVED); }, site = { type: 'message', say: 'site' };
+  for (const t of ['Jarbas, site', 'Jarbas site.', 'ô Jarbas manda o site', 'Jarbas, manda o link do site no chat', 'Jarbas passa o site aí', 'Jarbas bota o link do site pra galera', 'Jarvis sites', 'Jarbas... Jarbas, site']) expect(msg(t), t).toEqual(site);
+  expect(msg('Jarbas meu discord')).toEqual({ type: 'message', say: 'meu Discord' });
+  for (const t of ['entra no site', 'o site caiu']) expect(msg(t), t).toBe('nada');
+  expect(msg('Jarbas, o site caiu de novo')).toBeNull();
+  expect(msg('Jarbas passa')).toEqual(go('skip'));
+  expect(msg('Jarbas toca Site Specific')).toEqual(request('Site Specific'));
+});
+
 const calls: [string, any][] = [];
-const mock = () => { calls.length = 0; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => { calls.push([u, o.body && JSON.parse(o.body)]); return new Response('{}'); })); };
+const mock = () => { calls.length = 0; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => { if (u === '/api/music/settings') return new Response(JSON.stringify({ voiceMessages: SAVED })); calls.push([u, o.body && JSON.parse(o.body)]); return new Response('{}'); })); };
 const settle = () => new Promise(r => setTimeout(r, 5));
 afterEach(() => { stopVoice(); vi.unstubAllGlobals(); });
 
@@ -82,6 +93,15 @@ it('keeps listening when the browser stops by itself, until turned off or refuse
   expect(calls).toEqual([['/api/music/shortcut', { action: 'back' }]]);
   r.onerror({ error: 'not-allowed' }); r.onend(); r.onresult({ resultIndex: 0, results: [final('DJ pula')] }); await settle();
   expect(r.starts).toBe(2); expect(calls).toHaveLength(1);
+});
+
+it('sends a saved message by voice', async () => {
+  mock();
+  const made: any[] = [];
+  vi.stubGlobal('window', { addEventListener() {}, SpeechRecognition: class { constructor() { made.push(this); } start() {} abort() {} } });
+  startVoice(); await settle();
+  made[0].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'DJ, site' }], { isFinal: true })] }); await settle();
+  expect(calls).toEqual([['/api/music/voice-message', { say: 'site' }]]);
 });
 
 it('stops here when another Kash window starts listening', async () => {

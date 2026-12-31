@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.0
+- Mensagens por voz: diga a palavra de chamada e "site", e o link vai para o chat pela sua conta. A mensagem pode ser trocada, e dá para criar até 10, em Fila e player.
+
 ## 0.15.0
 - Controle: L1, R1 e os gatilhos só acendem, sem o efeito ao apertar.
 - Teclas: dois desenhos prontos no estilo cyberpunk jamaicano, um que acende em amarelo e outro em vermelho.

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { PublicState } from '@kash/contracts';
+import type { MusicSettings, PublicState, VoiceMessage } from '@kash/contracts';
 import { api } from './api.ts';
 import { DEFAULT_WAKE, afterWake, cleanWake, parseVoice, type VoiceCommand } from './voiceCommands.ts';
 
@@ -26,6 +26,16 @@ export function setWake(raw: string) {
   set({ wake });
 }
 
+// the streamer's own messages; a change made in another window arrives through the storage event
+const MESSAGES_KEY = 'kash.voz.mensagens';
+let messages: readonly VoiceMessage[] = [];
+const loadMessages = () => api<Partial<MusicSettings>>('/api/music/settings').then(s => { messages = s.voiceMessages ?? []; }, () => {});
+export function messagesSaved(list: readonly VoiceMessage[]) {
+  messages = list;
+  try { localStorage.setItem(MESSAGES_KEY, String(Date.now())); } catch { /* the other window reads them when it opens */ }
+}
+export const sendVoiceMessage = (say: string) => api('/api/music/voice-message', { body: { say } });
+
 const DONE: Record<string, string> = { skip: 'Pulei a música', back: 'Voltei a música', rewind: 'Retrocedi 10 segundos', forward: 'Avancei 10 segundos', volumeUp: 'Aumentei o volume', volumeDown: 'Diminuí o volume' };
 async function run(c: VoiceCommand): Promise<string> {
   const control = (body: object) => api('/api/music/control', { body });
@@ -35,6 +45,7 @@ async function run(c: VoiceCommand): Promise<string> {
     case 'pause': await control({ action: 'pause' }); return 'Pausei';
     case 'resume': await control({ action: 'resume' }); return 'Continuei';
     case 'volume': await control({ action: 'volume', value: c.value }); return `Volume em ${c.value}`;
+    case 'message': await sendVoiceMessage(c.say); return `Mandei no chat: ${c.say}`;
     case 'block': {
       const { current } = await api<PublicState>('/api/music/state');
       if (!current) return 'Nada tocando para bloquear';
@@ -48,10 +59,10 @@ let armedUntil = 0, queue: Promise<unknown> = Promise.resolve();
 /** one finished sentence; the recognizer's guesses, best first */
 export function hear(guesses: string[], now = Date.now()) {
   const armed = now < armedUntil;
-  const orders = guesses.map(g => afterWake(g, snapshot().wake) ?? (armed ? g : null)).filter(o => o !== null);
+  const orders = guesses.map(g => afterWake(g, snapshot().wake, messages) ?? (armed ? g : null)).filter(o => o !== null);
   if (!orders.length) return;  // not for us: not shown, not kept
   armedUntil = 0;
-  const command = orders.map(parseVoice).find(Boolean);
+  const command = orders.map(o => parseVoice(o, messages)).find(Boolean);
   if (!command) {
     if (orders.some(o => !o.trim())) { armedUntil = now + ARMED_MS; return set({ heard: guesses[0], result: 'Pode falar…', ok: true }); }
     return set({ heard: guesses[0], result: 'Não entendi o comando', ok: false });
@@ -73,7 +84,7 @@ const joinRoom = () => {
   if (room || typeof BroadcastChannel === 'undefined') return room;
   room = new BroadcastChannel('kash.voz');
   room.onmessage = () => { if (active) stopVoice('A escuta passou para outra janela do Jamaica Studio.'); };
-  window.addEventListener('storage', e => { if (e.key === WAKE_KEY) set({ wake: stored() }); });
+  window.addEventListener('storage', e => { if (e.key === WAKE_KEY) set({ wake: stored() }); if (e.key === MESSAGES_KEY) void loadMessages(); });
   return room;
 };
 export function stopVoice(problem = '') { const r = active; active = null; armedUntil = 0; set({ on: false, problem }); r?.abort?.(); }
@@ -102,6 +113,7 @@ export function startVoice() {
   };
   active = r;
   joinRoom()?.postMessage('on');
+  void loadMessages();
   set({ on: true, problem: '', heard: '', result: '' });
   again();
 }

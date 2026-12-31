@@ -6,7 +6,7 @@ import { Button, Card, Field, Input } from './ui.tsx';
 
 const EXAMPLES: [string, string][] = [
   ['toca Djavan Oceano', 'Pede a música'], ['passa essa música', 'Pula'], ['volta', 'Música anterior'], ['retrocede', '10 segundos para trás'],
-  ['pausa', 'Pausa'], ['continua', 'Continua'], ['volume 40', 'Muda o volume'], ['bloqueia', 'Bloqueia a que está tocando'],
+  ['pausa', 'Pausa'], ['continua', 'Continua'], ['volume 40', 'Muda o volume'], ['bloqueia', 'Bloqueia a que está tocando'], ['site', 'Manda o link no chat'],
 ];
 
 export function VoiceStatus() {

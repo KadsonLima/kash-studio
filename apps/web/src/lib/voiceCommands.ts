@@ -1,16 +1,17 @@
-import type { Shortcut } from '@kash/contracts';
+import type { Shortcut, VoiceMessage } from '@kash/contracts';
 
 /** what a sentence asks for. Plain word matching: nothing here guesses */
 export type VoiceCommand =
   | { type: 'request'; text: string }
   | { type: 'shortcut'; action: Exclude<Shortcut, 'toggle'> }
   | { type: 'pause' | 'resume' | 'block' }
-  | { type: 'volume'; value: number };
+  | { type: 'volume'; value: number }
+  | { type: 'message'; say: string };
 
 export const DEFAULT_WAKE = 'DJ';
 // how the recognizer writes some words when they are spoken in Portuguese
 const CLAUDE = ['cloud', 'clouds', 'claude', 'claud', 'klaud', 'clode', 'clodi', 'claudi', 'claudio', 'claudia', 'clau', 'clou de', 'clau de'];
-const HEARD: Record<string, string[]> = { dj: ['dj', 'd j', 'deejay', 'dijei', 'di jei', 'de jei', 'dejota'], kash: ['kash', 'cash', 'cache', 'kesh', 'quech'], cloud: CLAUDE, claude: CLAUDE, claudio: CLAUDE, claudia: CLAUDE };
+const HEARD: Record<string, string[]> = { dj: ['dj', 'd j', 'deejay', 'dijei', 'di jei', 'de jei', 'dejota'], kash: ['kash', 'cash', 'cache', 'kesh', 'quech'], jarbas: ['jarbas', 'jarba', 'jarbes', 'jarvas', 'jarvis'], cloud: CLAUDE, claude: CLAUDE, claudio: CLAUDE, claudia: CLAUDE };
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** the words with their plain form, so the song name keeps its accents */
@@ -18,7 +19,7 @@ const split = (s: string) => s.split(/\s+/).map(raw => ({ raw, w: plain(raw).rep
 export const cleanWake = (s: string) => split(s).map(x => x.raw).join(' ').slice(0, 20);
 
 /** what comes after the wake word: null when it was not said, '' when it came alone */
-export function afterWake(text: string, wake: string): string | null {
+export function afterWake(text: string, wake: string, messages: readonly VoiceMessage[] = []): string | null {
   const words = split(text), name = split(wake).map(x => x.w).join(' ');
   if (!name) return null;
   // the last one with an order after it counts: "DJ... DJ, pula", but "Cloud, toca Cláudia Leitte" is one call
@@ -27,7 +28,7 @@ export function afterWake(text: string, wake: string): string | null {
     const n = form.split(' ').length;
     if (words.slice(i, i + n).map(x => x.w).join(' ') === form) {
       const order = words.slice(i + n).map(x => x.raw).join(' ');
-      if (parseVoice(order)) return order;
+      if (parseVoice(order, messages)) return order;
       last ??= order;
     }
   }
@@ -38,12 +39,24 @@ const FILLER = /^(?:(?:por favor|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|p
 const TAIL = /(?:\s+(?:por favor|ai|ae|pra mim|para mim|pra gente|para a gente|agora|no youtube))+$/;
 const NOT_A_NAME = /^(?:(?:a|essa|outra|uma|mais uma) )?(?:musica|proxima|outra|som|faixa|essa|ela)?(?: (?:musica|faixa))?$/;
 
-export function parseVoice(spoken: string): VoiceCommand | null {
+const SEND = /^(?:(?:manda|mande|mandar|envia|envie|enviar|joga|jogue|jogar|solta|solte|mostra|mostre|divulga|divulgue|passa|passe|bota|bote|coloca|coloque|fala|fale)\s+)?(?:(?:ai|ae|la)\s+)?(?:(?:o|a|os|as|um|uma|meu|minha|nosso|nossa)\s+)?(?:(?:link|mensagem|msg)\s+(?:(?:do|da|de|dos|das|pro|para o)\s+)?)?/;
+const SEND_TAIL = /(?:\s+(?:ai|ae|agora|por favor|no chat|na live|pra galera|para a galera|pro chat|para o chat|pro pessoal))+$/;
+const SOUNDS: Record<string, string> = { sites: 'site', saite: 'site', saites: 'site', sait: 'site' };
+/** a saved message is only sent when its words are all that was said, besides "manda o link do ... no chat" */
+function messageOf(t: string, messages: readonly VoiceMessage[]): VoiceCommand | null {
+  const core = t.replace(SEND_TAIL, '').replace(SEND, ''), same = (s: string) => s.split(' ').map(w => SOUNDS[w] ?? w).join(' ');
+  const m = messages.find(x => { const say = split(x.say).map(y => y.w).join(' '); return !!say && (say === t || same(core) === same(say)); });
+  return m ? { type: 'message', say: m.say } : null;
+}
+
+export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = []): VoiceCommand | null {
   const words = split(spoken);
   let t = words.map(x => x.w).join(' ');
   const lead = FILLER.exec(`${t} `)?.[0].trim();
   if (lead) { words.splice(0, lead.split(' ').length); t = words.map(x => x.w).join(' '); }
   if (!t) return null;
+  const message = messageOf(t, messages);
+  if (message) return message;
   const go = (action: Exclude<Shortcut, 'toggle'>): VoiceCommand => ({ type: 'shortcut', action });
 
   const vol = /\bvolume\b/.test(t), value = /\b(\d{1,3})\b/.exec(t)?.[1];

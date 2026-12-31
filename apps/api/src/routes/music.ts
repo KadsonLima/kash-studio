@@ -38,6 +38,16 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     return r.state();
   });
 
+  // only sends what is saved in the settings
+  app.post('/api/music/voice-message', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async req => {
+    const { say } = z.object({ say: z.string().max(30) }).parse(req.body), r = await rt(req);
+    const m = r.engine.settings.voiceMessages.find(x => x.say === say);
+    if (!m) throw new HttpError(404, 'essa mensagem não existe mais');
+    const problem = await r.voiceMessage(m.text);
+    if (problem) throw new HttpError(409, problem);
+    return { ok: true };
+  });
+
   app.put('/api/music/lyrics-offset', async req => {
     const { offset } = z.object({ offset: z.number().min(-60).max(60) }).parse(req.body);
     const r = await rt(req);

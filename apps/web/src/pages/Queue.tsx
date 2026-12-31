@@ -9,6 +9,7 @@ import { api } from '../lib/api.ts';
 import { useLive } from '../lib/session.tsx';
 import { Button, Card, Empty, Input, PageHeader, Pill, useAction } from '../shell/ui.tsx';
 import { VoiceCard } from '../shell/VoiceCard.tsx';
+import { VoiceMessagesCard } from '../shell/VoiceMessagesCard.tsx';
 import { LyricsCard } from '../shell/LyricsCard.tsx';
 import { NowPlaying, ShortcutsCard, SOURCE_LABEL, useBlock, useControl, type Block } from '../shell/music.tsx';
 
@@ -68,7 +69,7 @@ export default function Queue() {
             </SortableContext>
           </DndContext>}
       </div>
-      <div className="space-y-6"><VoiceCard /><ShortcutsCard /><LyricsCard /><Simulator /></div>
+      <div className="space-y-6"><VoiceCard /><VoiceMessagesCard /><ShortcutsCard /><LyricsCard /><Simulator /></div>
     </div>
   </>;
 }

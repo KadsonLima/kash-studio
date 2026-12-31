@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { buildPreset } from '@kash/contracts';
 import { setup, login, socket, tick, APP_URL, type Ctx } from './helpers.ts';
 import { maskUrl } from '../src/app.ts';
@@ -312,5 +312,30 @@ describe('settings, today and images', () => {
     expect((await a.del(`/api/assets/${img.id}`)).body.error).toContain('com logo');
     await a.del(`/api/designs/${saved.id}`);
     expect((await a.del(`/api/assets/${img.id}`)).status).toBe(200);
+  });
+});
+
+describe('messages by voice', () => {
+  it('sends only what is saved, from the own account, once per sentence', async () => {
+    const a = await login(t, 'vozeira'), id = (await a.get('/api/me')).body.id;
+    const send = vi.spyOn(t.ctx.twitch, 'sendChat').mockResolvedValue({ status: 200, problem: null });
+    try {
+      const say = (w: string) => a.post('/api/music/voice-message', { say: w });
+      expect((await say('site')).status).toBe(409);  // no Twitch linked
+      await t.db.twitchAccount.create({ data: { userId: id, accessTokenEnc: 'x', refreshTokenEnc: 'x', scopes: [], expiresAt: new Date(), chatEnabled: false } });
+      const r = await t.ctx.runtimes.get(id);
+      vi.spyOn(r, 'token').mockResolvedValue('tok');
+      expect((await say('outra')).status).toBe(404);
+      const list = [{ say: 'site', text: 'olha https://jamaicarp.com' }, { say: 'pix', text: 'valeu' }];
+      expect((await a.call('PATCH', '/api/music/settings', { voiceMessages: list })).body.voiceMessages).toEqual(list);
+      expect((await say('site')).status).toBe(200);
+      expect((await say('site')).status).toBe(409);
+      send.mockResolvedValueOnce({ status: 200, problem: 'a Twitch segurou a mensagem' });
+      expect((await say('pix')).body.error).toContain('segurou');
+      expect((await say('pix')).status).toBe(200);  // a refused one may be tried again at once
+      expect(send.mock.calls.map(c => c[2])).toEqual(['olha https://jamaicarp.com', 'valeu', 'valeu']);
+      expect((await a.call('PATCH', '/api/music/settings', { voiceMessages: [{ say: 'x', text: '' }] })).status).toBe(400);
+    } finally { vi.restoreAllMocks(); }
+    expect((await fetch(`${t.base}/api/music/voice-message`, { method: 'POST', headers: { 'x-kash': '1', 'content-type': 'application/json' }, body: '{"say":"site"}' })).status).toBe(401);
   });
 });

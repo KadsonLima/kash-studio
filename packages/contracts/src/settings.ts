@@ -56,6 +56,14 @@ export const RulesSchema = z.object({
 });
 export type Rules = z.infer<typeof RulesSchema>;
 
+/** what the streamer says after the wake word, and what goes to the chat from their account */
+export const VoiceMessageSchema = z.object({ say: z.string().trim().min(2).max(30), text: z.string().trim().min(1).max(450).regex(/^[^\r\n]*$/, 'uma linha só') });
+export type VoiceMessage = z.infer<typeof VoiceMessageSchema>;
+export const MAX_VOICE_MESSAGES = 10;
+export const DEFAULT_VOICE_MESSAGES: VoiceMessage[] = [
+  { say: 'site', text: '💚💛 Quer música pelo chat, teclado e controle na tela da sua live? Conheça o Jamaica Studio 👉 https://jamaicarp.com 🎵🎮' },
+];
+
 export const MusicSettingsSchema = z.object({
   rules: RulesSchema,
   permissions: PermissionsSchema,
@@ -71,6 +79,7 @@ export const MusicSettingsSchema = z.object({
   // empty queue and no backup playlist: keep going with songs similar to the last one. default: pages open since before it existed
   relatedWhenEmpty: z.boolean().default(false),
   pauseWhenHidden: z.boolean(),
+  voiceMessages: z.array(VoiceMessageSchema).max(MAX_VOICE_MESSAGES).default(DEFAULT_VOICE_MESSAGES),
 }).superRefine((s, ctx) => {
   const seen = new Map<string, string>();
   for (const id of COMMAND_IDS) {
@@ -117,6 +126,7 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   fallback: { enabled: false, playlistId: null, shuffle: true, interruptForRequests: true },
   relatedWhenEmpty: false,
   pauseWhenHidden: false,
+  voiceMessages: DEFAULT_VOICE_MESSAGES,
 };
 
 export const ROLE_LABEL: Record<Role, string> = {

@@ -202,6 +202,19 @@ export class ChannelRuntime {
     this.statusWrite = this.statusWrite.then(() => this.d.db.twitchAccount.updateMany({ where: { userId: this.userId }, data: { status } })).catch(() => {});
   }
 
+  private lastVoiceMessage = { text: '', at: -Infinity };
+  /** a message the streamer asked for by voice. Works with the automatic answers off: this one was asked for */
+  async voiceMessage(text: string, now = Date.now()): Promise<string | null> {
+    if (!(await this.d.db.twitchAccount.findUnique({ where: { userId: this.userId }, select: { userId: true } }))) return 'conecte a Twitch em Integrações para mandar mensagens no chat';
+    // one sentence heard twice must not repeat it
+    if (text === this.lastVoiceMessage.text && now - this.lastVoiceMessage.at < 5000) return 'essa mensagem acabou de ir para o chat';
+    const before = this.lastVoiceMessage;
+    this.lastVoiceMessage = { text, at: now };
+    const problem = await this.say(text);
+    if (problem) this.lastVoiceMessage = before;
+    return problem;
+  }
+
   /** null when the message is in the chat, otherwise why it is not */
   private async say(text: string): Promise<string | null> {
     try {
