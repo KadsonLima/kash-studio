@@ -1,0 +1,37 @@
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import { DJ_LINES } from '@kash/contracts';
+import { login, setup, socket, tick, type Ctx } from './helpers.ts';
+
+let t: Ctx;
+beforeAll(async () => { t = await setup(); });
+afterAll(async () => { await t.app.close(); await t.db.$disconnect(); });
+
+it('answers only the voice, only when turned on, only in the overlay that plays, and only for the owner', async () => {
+  const a = await login(t, 'djteste');
+  const token = ((await a.get('/api/widget')).body.overlayUrl as string).split('/').pop();
+  const player = socket(`${t.wsBase}/ws/overlay?token=${token}`); await player.next('hello', 20_000);
+  const mirror = socket(`${t.wsBase}/ws/overlay?token=${token}`); await mirror.next('hello', 20_000);
+  const chat = (text: string) => a.post('/api/music/simulate', { login: 'fulano', roles: ['moderator'], text });
+
+  expect((await a.get('/api/music/settings')).body.dj).toEqual({ enabled: false, volume: 80 });
+  await a.post('/api/music/dj', { moment: 'called' });
+  await expect(player.next('dj', 800)).rejects.toThrow();
+
+  expect((await a.call('PATCH', '/api/music/settings', { dj: { enabled: true } })).body.dj).toEqual({ enabled: true, volume: 80 });
+  await a.call('PATCH', '/api/music/settings', { dj: { volume: 40 } });
+  await chat('!sr https://youtu.be/vid00000001'); await chat('!pausar'); await chat('!continuar');
+  await a.post('/api/music/request', { text: 'https://youtu.be/vid00000002' });  // typed on the panel
+  await expect(player.next('dj', 800)).rejects.toThrow();
+
+  await a.post('/api/music/request', { text: 'https://youtu.be/vid00000003', voice: true });
+  const m = await player.next('dj', 20_000);
+  expect(DJ_LINES.request).toContain(m.line); expect(m.volume).toBe(40);
+  await a.post('/api/music/dj', { moment: 'called' });
+  expect((await player.next('dj', 20_000)).line).toBe('chamou');
+  await tick(300);
+  await expect(mirror.next('dj', 300)).rejects.toThrow();
+
+  expect((await a.post('/api/music/dj', { moment: 'many' })).status).toBe(400);
+  expect((await a.call('PATCH', '/api/music/settings', { dj: { volume: 400 } })).status).toBe(400);
+  expect((await fetch(`${t.base}/api/music/dj`, { method: 'POST', headers: { 'x-kash': '1', 'content-type': 'application/json' }, body: '{"moment":"called"}' })).status).toBe(401);
+});

@@ -60,6 +60,7 @@ export type ServerMessage =
   | { type: 'chat'; status: ChatStatus }  // dashboards only
   | { type: 'reply'; reply: ChatReply }   // dashboards only
   | { type: 'seek'; playId: number; position: number }
+  | { type: 'dj'; line: string; volume: number }  // only the overlay that plays the music
   | { type: 'revoked' };
 
 // the only things an overlay may tell the server; validated on every message

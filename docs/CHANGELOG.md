@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.0
+- Voz do DJ: o widget de música responde em voz alta aos comandos de voz do streamer, com falas variadas e outras para quando os comandos vêm seguidos. Os comandos do chat não fazem ele falar. A música abaixa enquanto ele fala. Liga e desliga em Fila e player; vem desligada.
+
 ## 0.19.0
 - Quem conecta a Twitch pela primeira vez já começa com os comandos do chat e as respostas ligados. Quem já tinha conta continua como estava. Dá para desligar em Integrações.
 

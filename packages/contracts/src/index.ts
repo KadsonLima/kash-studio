@@ -6,3 +6,4 @@ export * from './controller.ts';
 export * from './keyboard.ts';
 export * from './transition.ts';
 export * from './pressFx.ts';
+export * from './dj.ts';

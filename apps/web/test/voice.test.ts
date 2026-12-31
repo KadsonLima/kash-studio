@@ -61,7 +61,8 @@ it('saved messages: only when they are all that was said', () => {
 });
 
 const calls: [string, any][] = [];
-const mock = () => { calls.length = 0; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => { if (u === '/api/music/settings') return new Response(JSON.stringify({ voiceMessages: SAVED })); calls.push([u, o.body && JSON.parse(o.body)]); return new Response('{}'); })); };
+const spoken: string[] = [];  // what the DJ was asked to say, apart from the commands themselves
+const mock = () => { calls.length = spoken.length = 0; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => { if (u === '/api/music/settings') return new Response(JSON.stringify({ voiceMessages: SAVED })); if (u === '/api/music/dj') { spoken.push(JSON.parse(o.body).moment ?? ''); return new Response('{}'); } calls.push([u, o.body && JSON.parse(o.body)]); return new Response('{}'); })); };
 const settle = () => new Promise(r => setTimeout(r, 5));
 afterEach(() => { stopVoice(); vi.unstubAllGlobals(); });
 
@@ -71,6 +72,13 @@ it('the order may come in the next sentence, for a few seconds, and only once', 
   hear(['DJ'], 10_000); hear(['pula essa'], 20_000);
   await settle();
   expect(calls).toEqual([['/api/music/shortcut', { action: 'skip' }]]);
+});
+
+it('the DJ answers what was done, being called, and not understanding; never the talk around', async () => {
+  mock();
+  hear(['pula essa'], 1000); hear(['DJ'], 2000); hear(['pula essa'], 3000); hear(['DJ pausa'], 4000); hear(['DJ xablau'], 5000);
+  await settle();
+  expect(spoken.sort()).toEqual(['called', 'notUnderstood', 'pause', 'skip']);
 });
 
 it('uses the first guess that makes sense', async () => {

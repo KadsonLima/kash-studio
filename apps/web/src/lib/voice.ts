@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { MusicSettings, PublicState, VoiceMessage } from '@kash/contracts';
+import type { DjVoiceMoment, MusicSettings, PublicState, VoiceMessage } from '@kash/contracts';
 import { api } from './api.ts';
 import { DEFAULT_WAKE, afterWake, cleanWake, parseVoice, type VoiceCommand } from './voiceCommands.ts';
 
@@ -37,19 +37,28 @@ export function messagesSaved(list: readonly VoiceMessage[]) {
 export const sendVoiceMessage = (say: string) => api('/api/music/voice-message', { body: { say } });
 
 const DONE: Record<string, string> = { skip: 'Pulei a música', back: 'Voltei a música', rewind: 'Retrocedi 10 segundos', forward: 'Avancei 10 segundos', volumeUp: 'Aumentei o volume', volumeDown: 'Diminuí o volume' };
+/** the DJ's voice in the widget; the server stays silent when it is off. Never gets in the way of the command */
+const dj = (moment: DjVoiceMoment) => void api('/api/music/dj', { body: { moment } }).catch(() => {});
+const SPOKEN: Partial<Record<string, DjVoiceMoment>> = { skip: 'skip', back: 'back', volumeUp: 'volumeUp', volumeDown: 'volumeDown' };
 async function run(c: VoiceCommand): Promise<string> {
   const control = (body: object) => api('/api/music/control', { body });
   switch (c.type) {
-    case 'request': await api('/api/music/request', { body: { text: c.text } }); return `Pedi: ${c.text}`;
-    case 'shortcut': await api('/api/music/shortcut', { body: { action: c.action } }); return DONE[c.action];
-    case 'pause': await control({ action: 'pause' }); return 'Pausei';
-    case 'resume': await control({ action: 'resume' }); return 'Continuei';
-    case 'volume': await control({ action: 'volume', value: c.value }); return `Volume em ${c.value}`;
+    case 'request': await api('/api/music/request', { body: { text: c.text, voice: true } }); return `Pedi: ${c.text}`;
+    case 'shortcut': { await api('/api/music/shortcut', { body: { action: c.action } }); const m = SPOKEN[c.action]; if (m) dj(m); } return DONE[c.action];
+    case 'pause': await control({ action: 'pause' }); dj('pause'); return 'Pausei';
+    case 'resume': await control({ action: 'resume' }); dj('resume'); return 'Continuei';
+    case 'volume': {
+      const { volume } = await api<PublicState>('/api/music/state');
+      await control({ action: 'volume', value: c.value });
+      if (c.value !== volume) dj(c.value > volume ? 'volumeUp' : 'volumeDown');
+      return `Volume em ${c.value}`;
+    }
     case 'message': await sendVoiceMessage(c.say); return `Mandei no chat: ${c.say}`;
     case 'block': {
       const { current } = await api<PublicState>('/api/music/state');
       if (!current) return 'Nada tocando para bloquear';
       await api('/api/music/block', { body: { videoId: current.videoId } });
+      dj('block');
       return `Bloqueei: ${current.title || current.videoId}`;
     }
   }
@@ -64,11 +73,12 @@ export function hear(guesses: string[], now = Date.now()) {
   armedUntil = 0;
   const command = orders.map(o => parseVoice(o, messages)).find(Boolean);
   if (!command) {
-    if (orders.some(o => !o.trim())) { armedUntil = now + ARMED_MS; return set({ heard: guesses[0], result: 'Pode falar…', ok: true }); }
+    if (orders.some(o => !o.trim())) { armedUntil = now + ARMED_MS; dj('called'); return set({ heard: guesses[0], result: 'Pode falar…', ok: true }); }
+    dj('notUnderstood');
     return set({ heard: guesses[0], result: 'Não entendi o comando', ok: false });
   }
   set({ heard: guesses[0], result: '…', ok: true });
-  queue = queue.then(() => run(command)).then(result => set({ result, ok: true }), e => set({ result: e instanceof Error ? e.message : String(e), ok: false }));
+  queue = queue.then(() => run(command)).then(result => set({ result, ok: true }), e => { dj('failed'); set({ result: e instanceof Error ? e.message : String(e), ok: false }); });
 }
 
 const PROBLEM: Record<string, string> = {

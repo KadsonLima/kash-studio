@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { SHORTCUTS, type Shortcut } from '@kash/contracts';
 import type { Notice, PlayerMessage, PublicState, ServerMessage, WidgetDesign } from '@kash/contracts';
+import { djLine } from './dj.ts';
 import { WidgetCanvas, type Progress } from '../widget/Renderer.tsx';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -31,6 +32,8 @@ const PAGE_ID = Array.from({ length: 3 }, () => Math.random().toString(36).slice
 const RELOAD_MS = 45_000;
 // YouTube pauses for a moment when it changes songs or jumps to another point: only a pause that lasts counts
 const SETTLE_MS = 1200;
+/** how much of the music stays while the DJ talks */
+const DUCK = 0.2;
 
 /**
  * OBS browser source. Shows the published design; the first connected overlay of a channel hosts the
@@ -51,6 +54,7 @@ export default function OverlayPage() {
   const loaded = useRef({ playId: -1, started: false });
   const resume = useRef({ playId: -1, position: 0 });  // where to start if the current track has to be loaded again
   const pausedByHiding = useRef(false);
+  const dj = useRef<HTMLAudioElement | null>(null);  // the line being said, if any
   const stateRef = useRef<PublicState | null>(null);
   stateRef.current = state;
 
@@ -76,6 +80,7 @@ export default function OverlayPage() {
         else if (m.type === 'role') { if (m.position && stateRef.current) resume.current = { playId: stateRef.current.playId, position: m.position }; setRole(m.role); }
         else if (m.type === 'progress') setProgress({ position: m.position, duration: m.duration });
         else if (m.type === 'seek' && m.playId === loaded.current.playId) player.current?.seekTo?.(m.position, true);
+        else if (m.type === 'dj') speak(m.line, m.volume);
         else if (m.type === 'notice') { setNotices(n => [...n.slice(-2), m.notice]); setTimeout(() => setNotices(n => n.filter(x => x.id !== m.notice.id)), 5200); }
         else if (m.type === 'revoked') { stop = true; setStatus('revoked'); }
       };
@@ -92,6 +97,20 @@ export default function OverlayPage() {
   }, [token]);
 
   const send = (m: PlayerMessage) => { if (ws.current?.readyState === 1) ws.current.send(JSON.stringify(m)); };
+
+  // the music goes down while the DJ talks, and always comes back: at the end, on error, or if the line is cut by another
+  const level = () => { const s = stateRef.current; if (s) player.current?.setVolume?.(dj.current && !dj.current.paused ? Math.round(s.volume * DUCK) : s.volume); };
+  const speak = (line: string, volume: number) => {
+    dj.current?.pause();
+    const url = djLine(line);
+    if (!url) { dj.current = null; return level(); }
+    const a = dj.current = new Audio(url);
+    a.volume = volume / 100;
+    const done = () => { if (dj.current === a) { dj.current = null; level(); } };
+    a.onplaying = level; a.onended = done; a.onerror = done;
+    a.play().catch(done);
+  };
+  useEffect(() => () => { dj.current?.pause(); dj.current = null; }, []);
 
   // the player lives only in the leader overlay, and exactly as long as its place on the page: when either goes away
   // (another overlay takes over, the layout changes) it is destroyed, so coming back builds a working one
@@ -145,7 +164,7 @@ export default function OverlayPage() {
     } else if (loaded.current.started && p.getPlayerState?.() === 0) {
       send({ type: 'ended', playId: s.playId });  // it ended while we were offline and the server never heard of it
     }
-    p.setVolume(s.volume);
+    level();
     if (s.volume) p.unMute();
     const ps = p.getPlayerState?.();
     if (s.paused && ps === 1) p.pauseVideo();

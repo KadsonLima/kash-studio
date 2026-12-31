@@ -1,7 +1,7 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type WebSocket from 'ws';
-import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatReply, type ChatStatus, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type Shortcut, type WidgetDesign } from '@kash/contracts';
-import { MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
+import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatReply, type ChatStatus, type CommandId, type DjMoment, type MusicSettings, type Notice, type PublicState, type ServerMessage, type Shortcut, type WidgetDesign } from '@kash/contracts';
+import { Dj, MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
 import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
 import type { Env } from './env.ts';
@@ -15,7 +15,7 @@ export function readSettings(raw: unknown): MusicSettings {
   const r = (raw ?? {}) as Partial<MusicSettings>;
   const d = DEFAULT_MUSIC_SETTINGS;
   const merged = { ...d, ...r, rules: { ...d.rules, ...r.rules }, permissions: { ...d.permissions, ...r.permissions },
-    commands: { ...d.commands, ...r.commands }, fallback: { ...d.fallback, ...r.fallback } };
+    commands: { ...d.commands, ...r.commands }, fallback: { ...d.fallback, ...r.fallback }, dj: { ...d.dj, ...r.dj } };
   const ok = MusicSettingsSchema.safeParse(merged);
   return ok.success ? ok.data : structuredClone(d);
 }
@@ -35,6 +35,7 @@ export class ChannelRuntime {
   private replies: Promise<unknown> = Promise.resolve();
   private replying = 0;
   private replySeq = 0;
+  private dj = new Dj();
 
   constructor(readonly userId: string, readonly login: string, private twitchId: string, private d: Deps) {}
 
@@ -49,6 +50,7 @@ export class ChannelRuntime {
         notice: (n, cmd) => this.notice(n, cmd),
         reply: (text, cmd) => this.reply(text, cmd),
         seek: (playId, position) => this.broadcast({ type: 'seek', playId, position }, 'overlay'),
+        dj: moment => this.speak(moment),
       },
     });
     await this.loadFallback();
@@ -103,6 +105,13 @@ export class ChannelRuntime {
   private notice(n: Notice, cmd?: CommandId) {
     const c = cmd ? this.engine.settings.commands[cmd] : null;
     if (!c || c.overlayNotify) this.broadcast({ type: 'notice', notice: n });
+  }
+
+  /** the DJ's voice comes out of the overlay that plays the music */
+  speak(moment: DjMoment) {
+    const { dj } = this.engine.settings;
+    const player = [...this.clients].find(c => c.role === 'player' && c.ws.readyState === 1);
+    if (dj.enabled && player) player.ws.send(JSON.stringify({ type: 'dj', line: this.dj.pick(moment), volume: dj.volume } satisfies ServerMessage));
   }
 
   /** one at a time, so answers keep their order; in a flood the extra ones are dropped instead of arriving late */

@@ -57,6 +57,7 @@ Todas as rotas abaixo (exceto as marcadas como públicas) agem **só sobre a con
 | Método | Rota | |
 |---|---|---|
 | GET | `/api/dashboard` | Resumo do painel |
+| POST | `/api/music/dj` `{ moment }`: o DJ responde a um comando de voz no widget, se estiver ligado | |
 | GET | `/api/integrations` · PUT `/api/integrations/twitch` `{ chatEnabled, chatReplies }` · POST `/api/integrations/twitch/disconnect` | |
 | DELETE | `/api/account` | `{ confirm: "<login>" }`. Apaga tudo e revoga o token da Twitch |
 | GET | `/api/system` | Público: manutenção e aviso global |

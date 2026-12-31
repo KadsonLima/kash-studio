@@ -1,4 +1,4 @@
-import type { CommandId, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, Shortcut, TrackSource } from '@kash/contracts';
+import type { CommandId, DjMoment, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, Shortcut, TrackSource } from '@kash/contracts';
 import { COMMAND_IDS, isAuto } from '@kash/contracts';
 import { cleanTitle } from './lyrics.ts';
 import { isSpotifyCollection, looksLikeLink, spotifyTrackId, youtubePlaylistId, youtubeVideoId } from './links.ts';
@@ -49,6 +49,7 @@ export interface Effects {
   notice(n: Notice, command?: CommandId): void;         // overlay toast
   reply(text: string, command: CommandId): void;        // answer in the Twitch chat (if enabled)
   seek(playId: number, position: number): void;
+  dj?(moment: DjMoment): void;                          // the DJ's voice, if the streamer turned it on
 }
 
 export interface EngineOptions {
@@ -204,9 +205,10 @@ export class MusicEngine {
   }
 
   // ───────────── requests ─────────────
-  async request(a: Actor, text: string, source: TrackSource): Promise<void> {
+  async request(a: Actor, text: string, source: TrackSource, byVoice = false): Promise<void> {
     const rules = this.settings.rules, bypass = this.can(a, 'bypassLimits');
     const fail = (t: string) => this.say('error', `@${a.name}, ${t}`, 'request');
+    const refuse = (t: string) => { if (byVoice) this.fx.dj?.('requestRefused'); fail(t); };  // this song will not do, another may
     if (!this.can(a, 'request')) return;
     if (!rules.requestsOpen && !bypass) return fail('os pedidos estão fechados agora');
     text = text.trim();
@@ -219,11 +221,11 @@ export class MusicEngine {
       if (sp) {
         const title = await this.r.spotifyTitle(sp);
         videoId = title ? (await this.r.search(title))?.videoId ?? null : null;
-        if (!videoId) return fail('não consegui achar essa música. Tente um link direto do YouTube');
+        if (!videoId) return refuse('não consegui achar essa música. Tente um link direto do YouTube');
       } else if (!looksLikeLink(text)) {
-        if (this.hitsKeyword(text)) return fail('essa música está bloqueada aqui');
+        if (this.hitsKeyword(text)) return refuse('essa música está bloqueada aqui');
         videoId = (await this.r.search(text))?.videoId ?? null;
-        if (!videoId) return fail('não consegui achar essa música. Tente um link direto do YouTube');
+        if (!videoId) return refuse('não consegui achar essa música. Tente um link direto do YouTube');
       } else {
         videoId = youtubeVideoId(text);
         const list = youtubePlaylistId(text);
@@ -237,13 +239,13 @@ export class MusicEngine {
     }
 
     const info = (await this.r.videos([videoId])).get(videoId);
-    if (info === null) return fail('esse vídeo não pode ser tocado aqui');
+    if (info === null) return refuse('esse vídeo não pode ser tocado aqui');
     const title = info?.title ?? '';
-    if (rules.blockedVideos.includes(videoId) || this.hitsKeyword(title)) return fail('essa música está bloqueada aqui');
-    if (info?.live) return fail('transmissão ao vivo não dá pra pedir, só música com fim');
+    if (rules.blockedVideos.includes(videoId) || this.hitsKeyword(title)) return refuse('essa música está bloqueada aqui');
+    if (info?.live) return refuse('transmissão ao vivo não dá pra pedir, só música com fim');
     if (info?.durationSec !== undefined) {
-      if (info.durationSec > rules.maxDurationSec) return fail(`essa passa de ${Math.round(rules.maxDurationSec / 60)} min`);
-      if (info.durationSec < rules.minDurationSec) return fail(`essa é curta demais (mínimo ${rules.minDurationSec}s)`);
+      if (info.durationSec > rules.maxDurationSec) return refuse(`essa passa de ${Math.round(rules.maxDurationSec / 60)} min`);
+      if (info.durationSec < rules.minDurationSec) return refuse(`essa é curta demais (mínimo ${rules.minDurationSec}s)`);
     }
     // re-checked after the awaits: other requests may have landed meanwhile
     if (this.taken().has(videoId)) return fail('essa já está na fila');
@@ -253,6 +255,7 @@ export class MusicEngine {
     const t: Track = { key: newKey(), videoId, title, requester: { login: a.login, name: a.name }, source, durationSec: info?.durationSec };
     this.enqueue([t], this.hasPriority(a));
     const added = `🎵 @${a.name} adicionou: ${title || 'nova música'}`;
+    if (byVoice) this.fx.dj?.(this.startsNow() ? 'requestNow' : 'request');
     this.say('success', added, 'request', `${added} · ${this.startsNow() ? 'já vai tocar' : `${this.s.queue.indexOf(t) + 1}ª da fila`}`);
     this.fx.event('music.requested', { login: a.login, name: a.name, videoId, title, source });
     this.afterEnqueue();

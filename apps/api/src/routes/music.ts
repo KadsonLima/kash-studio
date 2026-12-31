@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { MusicSettingsSchema, ROLES, SHORTCUTS, type MusicSettings } from '@kash/contracts';
+import { DJ_VOICE_MOMENTS, MusicSettingsSchema, ROLES, SHORTCUTS, type MusicSettings } from '@kash/contracts';
 import { youtubePlaylistId, youtubeVideoId, bareListId, SearchUnavailable } from '@kash/music-engine';
 import { HttpError, requireUser } from '../auth.ts';
 import { limitsFor } from '../plans.ts';
@@ -38,6 +38,13 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     return r.state();
   });
 
+  // the DJ answering a voice command
+  app.post('/api/music/dj', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async req => {
+    const { moment } = z.object({ moment: z.enum(DJ_VOICE_MOMENTS) }).parse(req.body);
+    (await rt(req)).speak(moment);
+    return { ok: true };
+  });
+
   // only sends what is saved in the settings
   app.post('/api/music/voice-message', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async req => {
     const { say } = z.object({ say: z.string().max(30) }).parse(req.body), r = await rt(req);
@@ -57,9 +64,9 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
 
   // manual add from the panel: same path as chat, as the channel owner
   app.post('/api/music/request', async req => {
-    const { text } = z.object({ text: z.string().trim().min(1).max(500) }).parse(req.body);
+    const { text, voice } = z.object({ text: z.string().trim().min(1).max(500), voice: z.boolean().default(false) }).parse(req.body);
     const u = requireUser(req), r = await runtimes.get(u.id);
-    await r.engine.request(owner(u.login, u.displayName), text, 'panel');
+    await r.engine.request(owner(u.login, u.displayName), text, 'panel', voice);
     return r.state();
   });
 

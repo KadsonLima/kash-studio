@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEFAULT_DJ, DjSettingsSchema } from './dj.ts';
 
 // "follower" is absent on purpose: chat messages carry no follow status (see docs/TWITCH_INTEGRATION.md)
 export const ROLES = ['broadcaster', 'moderator', 'vip', 'subscriber', 'everyone'] as const;
@@ -80,6 +81,7 @@ export const MusicSettingsSchema = z.object({
   relatedWhenEmpty: z.boolean().default(false),
   pauseWhenHidden: z.boolean(),
   voiceMessages: z.array(VoiceMessageSchema).max(MAX_VOICE_MESSAGES).default(DEFAULT_VOICE_MESSAGES),
+  dj: DjSettingsSchema.default(DEFAULT_DJ),
 }).superRefine((s, ctx) => {
   const seen = new Map<string, string>();
   for (const id of COMMAND_IDS) {
@@ -127,6 +129,7 @@ export const DEFAULT_MUSIC_SETTINGS: MusicSettings = {
   relatedWhenEmpty: false,
   pauseWhenHidden: false,
   voiceMessages: DEFAULT_VOICE_MESSAGES,
+  dj: DEFAULT_DJ,
 };
 
 export const ROLE_LABEL: Record<Role, string> = {
