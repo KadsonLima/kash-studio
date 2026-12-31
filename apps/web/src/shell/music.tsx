@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, Copy, Check, Radio, Ban, RotateCcw, RotateCw, Keyboard, Download } from 'lucide-react';
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, Copy, Check, Radio, Ban, RotateCcw, RotateCw, RefreshCw, Keyboard, Download } from 'lucide-react';
 import { Youtube } from './brand.tsx';
 import type { Notice, PublicState, Shortcut, WidgetDesign } from '@kash/contracts';
 import { WidgetCanvas, type Progress } from '../widget/Renderer.tsx';
@@ -31,7 +31,8 @@ export function useControl() {
   const { run, busy } = useAction();
   const control = (action: string, value?: number) => run(action, async () => live.setState(await api('/api/music/control', { body: { action, value } })));
   const shortcut = (action: Shortcut) => run(action, async () => live.setState(await api('/api/music/shortcut', { body: { action } })));
-  return { control, shortcut, busy };
+  const unstick = () => run('unstick', () => api('/api/music/unstick', { body: {} }), 'Destravando… a música volta em alguns segundos');
+  return { control, shortcut, unstick, busy };
 }
 
 const PANEL_KEYS: Record<string, [Shortcut, string]> = {
@@ -83,7 +84,7 @@ export type Block = ReturnType<typeof useBlock>;
 export function NowPlaying({ block: shared }: { block?: Block }) {
   const own = useBlock(), block = shared ?? own;
   const { state, progress } = useLive();
-  const { control, shortcut, busy } = useControl();
+  const { control, shortcut, unstick, busy } = useControl();
   const press = useRef(shortcut);
   press.current = shortcut;
   useEffect(() => {
@@ -128,6 +129,7 @@ export function NowPlaying({ block: shared }: { block?: Block }) {
       <Button size="icon" variant="quiet" onClick={() => shortcut('forward')} disabled={!cur} aria-label="Avançar 10 segundos" title="Avançar 10 s (L)"><RotateCw size={17} /></Button>
       <Button size="icon" variant="quiet" onClick={() => control('skip')} disabled={!cur || busy === 'skip'} aria-label="Pular música" title="Pular (N)"><SkipForward size={18} /></Button>
       <Button size="sm" variant="danger" onClick={() => cur && block.set({ videoId: cur.videoId, title: cur.title }, true)} disabled={!cur || block.busy} title="Pula agora e não deixa pedir de novo"><Ban size={15} />Bloquear</Button>
+      <Button size="sm" onClick={unstick} disabled={!cur || !state.playerConnected} busy={busy === 'unstick'} title="A música aparece mas não anda? Recarrega o player no OBS, do mesmo ponto"><RefreshCw size={15} />Destravar</Button>
       <div className="ml-2 flex min-w-40 flex-1 items-center gap-2 sm:max-w-60">
         <button onClick={() => control('volume', volume ? 0 : 50)} className="text-mute hover:text-ink" aria-label={volume ? 'Silenciar' : 'Ativar som'}>{volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
         <input type="range" min={0} max={100} value={volume} aria-label="Volume" className="w-full accent-accent"

@@ -6,7 +6,7 @@ import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
 import type { Env } from './env.ts';
 
-export interface Client { ws: WebSocket; kind: 'overlay' | 'dashboard'; role?: 'player' | 'mirror'; id?: string }  // id: one per open overlay page, kept across reconnects
+export interface Client { ws: WebSocket; kind: 'overlay' | 'dashboard'; role?: 'player' | 'mirror'; id?: string; silent?: boolean }  // id: one per open overlay page, kept across reconnects. silent: had its turn as player and the song did not move
 
 export interface Deps { db: PrismaClient; env: Env; resolver: Resolver; twitch: TwitchApi; log: (m: string, x?: unknown) => void }
 
@@ -21,6 +21,10 @@ export function readSettings(raw: unknown): MusicSettings {
 }
 
 const MAX_REPLIES_WAITING = 10;
+/** a player whose song does not move for this long gives its place to another open overlay (long enough for most ads) */
+export const HANDOVER_MS = 20_000;
+/** time for the page to take the old player away before it builds another */
+export const REBUILD_MS = 700;
 
 export class ChannelRuntime {
   engine!: MusicEngine;
@@ -32,6 +36,9 @@ export class ChannelRuntime {
   private statusWrite: Promise<unknown> = Promise.resolve();
   private watch: NodeJS.Timeout | null = null;
   private lastProgress = { playId: -1, position: 0 };
+  private lastPlayer: string | null = null;  // page that last moved the song; saved, so an update of the server gives the sound back to it
+  private proven: Client | null = null;      // the player, once it moved the song since this server started
+  private moved: { by: Client; at: number } | null = null;  // since when this player should be moving the song
   private replies: Promise<unknown> = Promise.resolve();
   private replying = 0;
   private replySeq = 0;
@@ -40,6 +47,7 @@ export class ChannelRuntime {
   constructor(readonly userId: string, readonly login: string, private twitchId: string, private d: Deps) {}
 
   async load() {
+    const saved = (s: unknown) => (s as { player?: { id: string | null; playId: number; position: number } } | null)?.player;
     const ch = await this.d.db.channel.upsert({ where: { userId: this.userId }, create: { userId: this.userId, settings: DEFAULT_MUSIC_SETTINGS as unknown as Prisma.InputJsonValue }, update: {} });
     this.engine = new MusicEngine({
       channelLogin: this.login, settings: readSettings(ch.settings), resolver: this.d.resolver,
@@ -53,6 +61,8 @@ export class ChannelRuntime {
         dj: moment => this.speak(moment),
       },
     });
+    const was = saved(ch.state);
+    if (was) { this.lastPlayer = was.id; this.lastProgress = { playId: was.playId, position: was.position }; }
     await this.loadFallback();
     const tw = await this.d.db.twitchAccount.findUnique({ where: { userId: this.userId } });
     this.chatReplies = !!tw?.chatReplies;
@@ -88,7 +98,7 @@ export class ChannelRuntime {
     if (this.saveTimer) { clearTimeout(this.saveTimer); this.saveTimer = null; }
     const settings = this.engine.settings;
     await this.d.db.channel.update({ where: { userId: this.userId }, data: {
-      state: this.engine.snapshot() as unknown as Prisma.InputJsonValue,
+      state: { ...this.engine.snapshot(), player: { id: this.lastPlayer, ...this.lastProgress } } as unknown as Prisma.InputJsonValue,
       settings: settings as unknown as Prisma.InputJsonValue,  // requestsOpen is toggled through the engine
     } }).catch(e => { if (strict) throw e; this.d.log('save state failed', String(e)); });
   }
@@ -144,18 +154,61 @@ export class ChannelRuntime {
       if (old) { this.clients.delete(old); old.role = undefined; old.ws.terminate(); }
       c.role = !wasPlayer && [...this.clients].some(x => x.role === 'player') ? 'mirror' : 'player';
     }
+    // after an update everybody comes back at once: the page that was playing gets the sound again, even if a frozen one was faster
+    if (c.role === 'mirror' && c.id && c.id === this.lastPlayer && !this.proven) {
+      const other = [...this.clients].find(x => x.role === 'player');
+      if (other) { other.role = 'mirror'; other.ws.send(JSON.stringify({ type: 'role', role: 'mirror', position: this.position() } satisfies ServerMessage)); }
+      c.role = 'player';
+    }
     this.clients.add(c);
     if (c.role === 'player' && !this.engine.playerConnected) { this.engine.setPlayerConnected(true); this.logEvent('widget.connected', {}); }
-    if (c.role === 'player') this.watch ??= setInterval(() => this.engine.checkStuck(), 10_000).unref();
+    if (c.role === 'player') this.watch ??= setInterval(() => { this.handOver(); this.engine.checkStuck(); }, 5000).unref();
     c.ws.send(JSON.stringify({ type: 'hello', role: c.role ?? 'dashboard', position: this.position(), state: this.state(), design, assetBase: '/media/' } satisfies ServerMessage));
     if (c.kind === 'dashboard') c.ws.send(JSON.stringify({ type: 'chat', status: this.chatStatus } satisfies ServerMessage));
   }
   detach(c: Client) {
     this.clients.delete(c);
+    if (this.proven === c) this.proven = null;
     if (c.role !== 'player') return;
-    const next = [...this.clients].find(x => x.kind === 'overlay');
+    const overlays = [...this.clients].filter(x => x.kind === 'overlay'), next = overlays.find(x => !x.silent) ?? overlays[0];
     if (next) { next.role = 'player'; next.ws.send(JSON.stringify({ type: 'role', role: 'player', position: this.position() } satisfies ServerMessage)); }
     else { this.stopWatch(); this.engine.setPlayerConnected(false); this.logEvent('widget.disconnected', {}); }
+  }
+  /** Two widgets open in OBS and the one that plays is frozen (hidden scene, broken page): the other one takes over from the same point.
+   *  Each gets one try until the song moves again, so when nobody can play it they do not keep swapping */
+  private handOver(now = Date.now()) {
+    const s = this.state(), player = [...this.clients].find(c => c.role === 'player');
+    if (!player || !s.current || s.paused) { this.moved = null; return; }
+    if (this.moved?.by !== player) { this.moved = { by: player, at: now }; return; }
+    if (now - this.moved.at < HANDOVER_MS) return;
+    const next = [...this.clients].find(c => c.kind === 'overlay' && c !== player && !c.silent && c.ws.readyState === 1);
+    if (!next) return;
+    this.d.log('player is not moving, another overlay takes over', { userId: this.userId });
+    this.pass(player, next, now);
+  }
+  private tellRole(c: Client, role: 'player' | 'mirror') { if (c.ws.readyState === 1) c.ws.send(JSON.stringify({ type: 'role', role, position: this.position() } satisfies ServerMessage)); }
+  private pass(player: Client, next: Client, now: number) {
+    player.silent = true;
+    this.proven = null;
+    player.role = 'mirror'; next.role = 'player';
+    this.tellRole(player, 'mirror'); this.tellRole(next, 'player');  // the old one stops first: never two sounds
+    this.moved = { by: next, at: now };
+  }
+  /** The "Destravar" button: another open widget takes over now; with only one open, that one builds its player again.
+   *  Pressing again goes on to the next. False when no widget is open */
+  unstick(): boolean {
+    const player = [...this.clients].find(c => c.role === 'player');
+    if (!player) return false;
+    const others = [...this.clients].filter(c => c.kind === 'overlay' && c !== player && c.ws.readyState === 1);
+    if (others.length) {
+      if (others.every(c => c.silent)) for (const c of others) c.silent = false;
+      this.pass(player, others.find(c => !c.silent)!, Date.now());
+    } else {
+      this.moved = null;
+      this.tellRole(player, 'mirror');  // the page drops the player...
+      setTimeout(() => { if (player.role === 'player') this.tellRole(player, 'player'); }, REBUILD_MS).unref();  // ...and builds it again
+    }
+    return true;
   }
   private stopWatch() { if (this.watch) clearInterval(this.watch); this.watch = null; }
   /** where the current track is, as far as the last player told us */
@@ -168,6 +221,10 @@ export class ChannelRuntime {
   }
   progress(playId: number, position: number, duration: number) {
     if (playId !== this.engine.publicState().playId) return;
+    if (playId !== this.lastProgress.playId ? position > 0 : position !== this.lastProgress.position) {
+      const player = [...this.clients].find(c => c.role === 'player');
+      if (player) { this.proven = player; if (this.lastPlayer !== (player.id ?? null)) { this.lastPlayer = player.id ?? null; this.scheduleSave(); } this.moved = { by: player, at: Date.now() }; for (const c of this.clients) c.silent = false; }
+    }
     this.lastProgress = { playId, position };
     const m = JSON.stringify({ type: 'progress', playId, position, duration } satisfies ServerMessage);
     for (const c of this.clients) if (c.role !== 'player' && c.ws.readyState === 1) c.ws.send(m);

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
-import { Copy, ImagePlus, Images, Palette, Play, Trash2 } from 'lucide-react';
-import { KEYBOARD_LAYOUTS, KEY_LABELS, PHOTO_LOOKS, keyboardMargin, type KeyPhotos, type KeyboardArt, type KeyboardConfig, type PhotoLook } from '@kash/contracts';
+import { Copy, ImagePlus, Images, Palette, Play, Trash2, Type } from 'lucide-react';
+import { FONTS, KEYBOARD_LAYOUTS, KEY_LABELS, PHOTO_LOOKS, keyboardMargin, type KeyLetter, type KeyPhotos, type KeyboardArt, type KeyboardConfig, type PhotoLook } from '@kash/contracts';
 import { Button, Card, Field, Select, useAction } from '../shell/ui.tsx';
 import { KeyboardView } from './KeyboardView.tsx';
+import { LetterPlace } from './LetterPlace.tsx';
 import { MAX_ZOOM, assignFiles, buildPictureKeys, crop, drawFace, faceOf, keyWidth, readPicture, withoutKey, type KeyPicture } from './keyPictures.ts';
 
 const NONE: ReadonlySet<string> = new Set(), IMAGES = 'image/png,image/jpeg,image/webp,image/gif,image/avif';
@@ -60,7 +61,7 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
       if (!put.size) throw new Error('todas as teclas já têm imagem: solte em cima da que você quer trocar');
       for (const [id, f] of put) ready.push([id, await readPicture(f, c.colors.pressed)]);
       // a new picture brings its own light
-      if (photos) onChange({ photos: { ...photos, keys: { ...photos.keys, ...Object.fromEntries(ready.filter(([id]) => id in photos.keys).map(([id, p]) => [id, { color: p.color }])) } } });
+      if (photos) onChange({ photos: { ...photos, keys: { ...photos.keys, ...Object.fromEntries(ready.filter(([id]) => id in photos.keys).map(([id, p]) => [id, { ...photos.keys[id as keyof KeyPhotos['keys']], color: p.color }])) } } });
       setPics(m => new Map([...m, ...ready])); setSel(ready[0][0]);
     });
   };
@@ -68,7 +69,11 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
   const remove = (id: string) => { setPics(m => { const n = new Map(m); n.delete(id); return n; }); setSel(null); onChange(withoutKey(c, id)); };
   const setLook = (p: Partial<PhotoLook>) => photos && onChange({ photos: { ...photos, look: { ...photos.look, ...p } } });
   const colorOf = (id: string) => photos?.keys[id as keyof KeyPhotos['keys']]?.color;
-  const paint = (ids: string[], color: string) => photos && onChange({ photos: { ...photos, keys: { ...photos.keys, ...Object.fromEntries(ids.map(id => [id, { color }])) } } });
+  const paint = (ids: string[], color: string) => photos && onChange({ photos: { ...photos, keys: { ...photos.keys, ...Object.fromEntries(ids.map(id => [id, { ...photos.keys[id as keyof KeyPhotos['keys']], color }])) } } });
+  /** places the letter on these keys; without a place it goes back to the corner or the middle */
+  const place = (ids: string[], letter?: KeyLetter, look?: Partial<PhotoLook>) => photos && onChange({ photos: { look: { ...photos.look, ...look }, keys: { ...photos.keys, ...Object.fromEntries(ids.map(id => { const { letter: _, ...k } = photos.keys[id as keyof KeyPhotos['keys']]!; return [id, letter ? { ...k, letter } : k]; })) } } });
+  const all = Object.keys(photos?.keys ?? {}), moved = all.some(id => photos!.keys[id as keyof KeyPhotos['keys']]!.letter);
+  const styled = (l: PhotoLook) => ({ ...l, letterFont: look.letterFont, letterCut: look.letterCut });  // a ready style keeps the user's letter
   const slider = ([key, label, max, step, show, min = 0]: Slider) => <Field key={key} label={`${label}: ${show(look[key])}`}><input type="range" className="w-full accent-accent" min={min} max={max} step={step} value={look[key]} onChange={e => setLook({ [key]: Number(e.target.value) })} /></Field>;
   const drop = (id?: string) => ({
     onDragOver: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(id ?? 'all'); },
@@ -100,6 +105,9 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
           {pic ? <><Framing id={current} w={keyWidth(c.layout, current)} pic={pic} radius={c.radius} color={colorOf(current) ?? pic.color} onChange={p => change(current, p)} />
             <Field label={`Zoom: ${Math.round(pic.zoom * 100)}%`}><input type="range" className="w-full accent-accent" min={1} max={MAX_ZOOM} step={0.05} value={pic.zoom} onChange={e => change(current, { zoom: Number(e.target.value) })} /></Field></>
             : <p className="text-sm text-mute">Para mudar o enquadramento desta tecla, escolha a imagem de novo. O resto você ajusta normalmente.</p>}
+          {colorOf(current) && (look.letter === 'none'
+            ? <div className="rounded-lg border border-line p-3 text-sm text-mute"><p>Se a letra já vem pintada na sua imagem, ela não se mexe sozinha. Troque por uma imagem sem letra e coloque a letra por aqui.</p><Button size="sm" className="mt-3" onClick={() => setLook({ letter: 'center' })}><Type size={14} />Colocar letra</Button></div>
+            : <LetterPlace key={current} id={current} config={c} src={src} many={all.length > 1} onChange={l => place([current], l)} onAll={l => place(all, l)} />)}
           <div className="flex flex-wrap items-center gap-2">
             {colorOf(current) && <><label className="flex items-center gap-2 text-[13px] text-mute"><input type="color" value={colorOf(current)} onChange={e => paint([current], e.target.value.toUpperCase())} className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-line bg-bg p-0.5" />Cor do brilho</label>
               <Button size="sm" variant="quiet" onClick={() => paint(Object.keys(photos!.keys), colorOf(current)!)}><Palette size={14} />Esta cor em todas</Button></>}
@@ -114,15 +122,19 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
 
     {photos && <div className="mt-6 border-t border-line pt-5">
       <div role="radiogroup" aria-label="Estilos prontos" className="flex flex-wrap items-center gap-2"><span className="mr-1 text-sm font-semibold">Estilo</span>
-        {Object.entries(PHOTO_LOOKS).map(([id, p]) => { const on = JSON.stringify(p.look) === JSON.stringify(look); return <button key={id} type="button" role="radio" aria-checked={on} onClick={() => setLook(p.look)} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm ${on ? 'border-accent bg-accent-soft' : 'border-line hover:border-mute'}`}>{p.name}</button>; })}
+        {Object.entries(PHOTO_LOOKS).map(([id, p]) => { const on = JSON.stringify(styled(p.look)) === JSON.stringify(look); return <button key={id} type="button" role="radio" aria-checked={on} onClick={() => setLook(styled(p.look))} className={`cursor-pointer rounded-lg border px-3 py-1.5 text-sm ${on ? 'border-accent bg-accent-soft' : 'border-line hover:border-mute'}`}>{p.name}</button>; })}
       </div>
       <div className="mt-5 grid gap-x-8 gap-y-6 md:grid-cols-3">
         <div className="space-y-3"><h3 className="text-sm font-semibold">Ao apertar</h3>{PRESSED.map(slider)}</div>
         <div className="space-y-3"><h3 className="text-sm font-semibold">Solta</h3>{RELEASED.map(slider)}
           <Field label={`Cantos arredondados: ${Math.round(c.radius * 200)}%`}><input type="range" className="w-full accent-accent" min={0} max={0.5} step={0.02} value={c.radius} onChange={e => onChange({ radius: Number(e.target.value) })} /></Field></div>
         <div className="space-y-3"><h3 className="text-sm font-semibold">Borda e letra</h3>{slider(['border', 'Borda', 6, 0.5, v => (v ? `${v} px` : 'sem')])}
-          <Field label="Letra"><Select value={look.letter} onChange={e => setLook({ letter: e.target.value as PhotoLook['letter'] })}><option value="corner">No canto</option><option value="center">No meio</option><option value="none">Sem letra</option></Select></Field>
-          {look.letter !== 'none' && slider(['letterSize', 'Tamanho da letra', 2, 0.1, pct, 0.5])}
+          <Field label="Letra"><Select value={look.letter} onChange={e => { const letter = e.target.value as PhotoLook['letter']; if (letter === 'none') setLook({ letter }); else place(all, undefined, { letter }); }}><option value="corner">No canto</option><option value="center">No meio</option><option value="none">Sem letra</option></Select></Field>
+          {look.letter !== 'none' && <>
+            {moved && <p className="text-xs text-mute">Escolher um lugar aqui desfaz as letras que você arrastou.</p>}
+            <Field label="Fonte da letra"><Select value={look.letterFont} onChange={e => setLook({ letterFont: e.target.value as PhotoLook['letterFont'] })}>{FONTS.map(f => <option key={f} value={f}>{f}</option>)}</Select></Field>
+            {slider(['letterSize', 'Tamanho em todas', 2, 0.1, pct, 0.3])}{slider(['letterCut', 'Letra cortada', 1, 0.05, v => (v ? pct(v) : 'não')])}
+          </>}
           <div className="grid grid-cols-2 gap-2">{COLORS.map(([k, label]) => <label key={k} className="flex items-center gap-2 text-[13px] text-mute"><input type="color" value={look[k]} onChange={e => setLook({ [k]: e.target.value.toUpperCase() })} className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-line bg-bg p-0.5" />{label}</label>)}</div></div>
       </div>
     </div>}

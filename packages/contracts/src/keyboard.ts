@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { FONTS } from './design.ts';
 import { NO_FX, PressFxSchema } from './pressFx.ts';
 import { THEMES, type ThemeId } from './themes.ts';
 
@@ -42,18 +43,23 @@ export const PhotoLookSchema = z.object({
   sink: z.number().min(0).max(1),           // the pressed key goes down and shrinks
   speed: z.number().int().min(0).max(600),  // ms
   border: z.number().min(0).max(6), borderColor: hex, borderOn: hex,
-  letter: z.enum(['corner', 'center', 'none']), letterSize: z.number().min(0.5).max(2), letterColor: hex, letterOn: hex,
+  letter: z.enum(['corner', 'center', 'none']), letterSize: z.number().min(0.3).max(2), letterColor: hex, letterOn: hex,
+  letterFont: z.enum(FONTS).default('Inter'),
+  letterCut: z.number().min(0).max(1).default(0),  // the letter in displaced slices, like a broken image
 }).strict();
 export type PhotoLook = z.infer<typeof PhotoLookSchema>;
 export const PHOTO_LOOKS: Record<'glow' | 'soft' | 'neon' | 'clean', { name: string; look: PhotoLook }> = {
-  glow: { name: 'Olhar aceso', look: { back: '#0A0A0E', dim: 0.4, gray: 0.35, boost: 1.2, vignette: 0.85, glow: 0.7, zoom: 0.06, sink: 0.3, speed: 160, border: 2, borderColor: '#2A2A33', borderOn: '#FFFFFF', letter: 'corner', letterSize: 1, letterColor: '#9A9AA5', letterOn: '#FFFFFF' } },
-  soft: { name: 'Suave', look: { back: '#15171C', dim: 0.65, gray: 0, boost: 1.05, vignette: 0.35, glow: 0.3, zoom: 0.04, sink: 0.2, speed: 260, border: 1.5, borderColor: '#4A4D57', borderOn: '#FFFFFF', letter: 'corner', letterSize: 1, letterColor: '#FFFFFF', letterOn: '#FFFFFF' } },
-  neon: { name: 'Neon forte', look: { back: '#050508', dim: 0.2, gray: 1, boost: 1.45, vignette: 0.6, glow: 1, zoom: 0.14, sink: 0.6, speed: 90, border: 3, borderColor: '#33333D', borderOn: '#FFFFFF', letter: 'center', letterSize: 1.2, letterColor: '#C8C8D0', letterOn: '#FFFFFF' } },
-  clean: { name: 'Limpo', look: { back: '#15171C', dim: 0.55, gray: 0, boost: 1, vignette: 0, glow: 0, zoom: 0, sink: 0.35, speed: 80, border: 0, borderColor: '#FFFFFF', borderOn: '#FFFFFF', letter: 'none', letterSize: 1, letterColor: '#FFFFFF', letterOn: '#FFFFFF' } },
+  glow: { name: 'Olhar aceso', look: { back: '#0A0A0E', dim: 0.4, gray: 0.35, boost: 1.2, vignette: 0.85, glow: 0.7, zoom: 0.06, sink: 0.3, speed: 160, border: 2, borderColor: '#2A2A33', borderOn: '#FFFFFF', letter: 'corner', letterSize: 1, letterColor: '#9A9AA5', letterOn: '#FFFFFF', letterFont: 'Inter', letterCut: 0 } },
+  soft: { name: 'Suave', look: { back: '#15171C', dim: 0.65, gray: 0, boost: 1.05, vignette: 0.35, glow: 0.3, zoom: 0.04, sink: 0.2, speed: 260, border: 1.5, borderColor: '#4A4D57', borderOn: '#FFFFFF', letter: 'corner', letterSize: 1, letterColor: '#FFFFFF', letterOn: '#FFFFFF', letterFont: 'Inter', letterCut: 0 } },
+  neon: { name: 'Neon forte', look: { back: '#050508', dim: 0.2, gray: 1, boost: 1.45, vignette: 0.6, glow: 1, zoom: 0.14, sink: 0.6, speed: 90, border: 3, borderColor: '#33333D', borderOn: '#FFFFFF', letter: 'center', letterSize: 1.2, letterColor: '#C8C8D0', letterOn: '#FFFFFF', letterFont: 'Inter', letterCut: 0 } },
+  clean: { name: 'Limpo', look: { back: '#15171C', dim: 0.55, gray: 0, boost: 1, vignette: 0, glow: 0, zoom: 0, sink: 0.35, speed: 80, border: 0, borderColor: '#FFFFFF', borderOn: '#FFFFFF', letter: 'none', letterSize: 1, letterColor: '#FFFFFF', letterOn: '#FFFFFF', letterFont: 'Inter', letterCut: 0 } },
 };
+/** a letter moved by hand. `x` and `y`: its middle, as a share of the key; `size` multiplies `letterSize`; `angle` in degrees */
+export const KeyLetterSchema = z.object({ x: z.number().min(0).max(1), y: z.number().min(0).max(1), size: z.number().min(0.3).max(4), angle: z.number().int().min(-90).max(90) }).strict();
+export type KeyLetter = z.infer<typeof KeyLetterSchema>;
 export const KeyPhotosSchema = z.object({
   look: PhotoLookSchema,
-  keys: z.partialRecord(z.enum(keyIds), z.object({ color: hex }).strict()),  // keys of `art` that are plain pictures, and the light of each
+  keys: z.partialRecord(z.enum(keyIds), z.object({ color: hex, letter: KeyLetterSchema.optional() }).strict()),  // keys of `art` that are plain pictures, and the light of each
 }).strict();
 export type KeyPhotos = z.infer<typeof KeyPhotosSchema>;
 

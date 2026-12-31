@@ -55,3 +55,21 @@ it('accepts the ready looks, and refuses anything that is not a colour or a numb
   expect([ok({ back: 'url(x)' }), ok({ glow: 2 }), ok({ css: 'x' }), ok({}, { P: { color: '#FF0000' } }), ok({}, { W: { color: 'red;x' } })]).toEqual(Array(5).fill(false));
 });
 it('knows the space bar changes size between layouts', () => { expect([keyWidth('action', 'SPACE'), keyWidth('full', 'SPACE'), keyWidth('wasd', 'SPACE'), keyWidth('wasd', 'W')]).toEqual([4, 5, 5, 1]); });
+
+it('letters: old settings still work, each key keeps its own place, and nothing out of range gets in', () => {
+  const { letterFont: _f, letterCut: _c, ...old } = PHOTO_LOOKS.glow.look, read = (look: object, letter?: object) => KeyboardConfigSchema.safeParse({ ...DEFAULT_KEYBOARD, photos: { look, keys: { W: { color: '#FF0000', ...(letter && { letter }) } } } });
+  expect(read(old).data?.photos?.look).toEqual(PHOTO_LOOKS.glow.look);
+  const at = { x: 0.2, y: 0.7, size: 0.5, angle: -12 };
+  expect(read(old, at).data?.photos?.keys.W?.letter).toEqual(at);
+  for (const bad of [{ x: 1.2 }, { size: 9 }, { angle: 200 }, { css: 'x' }]) expect(read(old, { ...at, ...bad }).success).toBe(false);
+  expect(read({ ...old, letterFont: 'Comic Sans' }).success).toBe(false);
+});
+
+it('draws a moved letter where it was put, and in slices when cut', () => {
+  const draw = (letter: object | undefined, cut: number) => renderToStaticMarkup(createElement(KeyboardView, { down: new Set<string>(), config: { ...DEFAULT_KEYBOARD, skin: 'upload', art: { asset: '00000000-0000-4000-8000-000000000000', sheet: [240, 240], parts: { W: [0, 0, 240, 240] } }, photos: { look: { ...PHOTO_LOOKS.neon.look, letterCut: cut }, keys: { W: { color: '#FF0000', ...(letter && { letter }) } } } } as never }));
+  expect(draw(undefined, 0)).toContain('translate(150 50) rotate(0)');
+  const moved = draw({ x: 0.25, y: 0.75, size: 0.5, angle: -12 }, 0);
+  expect(moved).toContain('translate(129 71) rotate(-12)');
+  expect(moved.match(/>W</g)).toHaveLength(1);
+  expect(draw(undefined, 1).match(/>W</g)).toHaveLength(6);
+});

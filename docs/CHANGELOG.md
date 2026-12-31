@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.1
+- Teclas com imagem: a letra pode ser arrastada para qualquer lugar da tecla, com tamanho e giro próprios em cada uma, 5 fontes e o efeito de letra cortada.
+- Com mais de um widget de música aberto no OBS, se o que toca travar, outro assume o som sozinho em cerca de 20 segundos, do mesmo ponto da música.
+- Botão Destravar no player do painel: passa o som para outro widget aberto ou, se só houver um, recarrega o vídeo nele, do mesmo ponto.
+- Depois de uma atualização do servidor, o som volta para o widget que estava tocando, mesmo que outro reconecte antes.
+
 ## 0.20.0
 - Voz do DJ: o widget de música responde em voz alta aos comandos de voz do streamer, com falas variadas e outras para quando os comandos vêm seguidos. Os comandos do chat não fazem ele falar. A música abaixa enquanto ele fala. Liga e desliga em Fila e player; vem desligada.
 

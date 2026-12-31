@@ -38,6 +38,12 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     return r.state();
   });
 
+  // the song is on screen but does not move: another open widget takes over, or the only one reloads its player
+  app.post('/api/music/unstick', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async req => {
+    if (!(await rt(req)).unstick()) throw new HttpError(409, 'O widget de música não está aberto no OBS');
+    return { ok: true };
+  });
+
   // the DJ answering a voice command
   app.post('/api/music/dj', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async req => {
     const { moment } = z.object({ moment: z.enum(DJ_VOICE_MOMENTS) }).parse(req.body);

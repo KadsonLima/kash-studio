@@ -3,7 +3,7 @@ import { KEYBOARD_LAYOUTS, KEY_LABELS, activePhotos, KEY_UNIT as U, keyboardCanv
 import { PhotoDefs, PhotoKey } from './PhotoKey.tsx';
 import { PressFx, type Spot } from '../pressfx/PressFx.tsx';
 
-const GAP = 16;
+export const GAP = 16;
 /** a user's picture in a key's cell. The shared one keeps its ends on wide keys and stretches only the middle. */
 function Picture({ href, sheet, at: [sx, sy, sw, sh], x, y, w, stretch }: { href: string; sheet: [number, number]; at: [number, number, number, number]; x: number; y: number; w: number; stretch: boolean }) {
   const slice = (key: string, dx: number, dw: number, from: number, part: number, fit: string) => <svg key={key} x={x + dx} y={y} width={dw} height={U} viewBox={`${sx + sw * from} ${sy} ${sw * part} ${sh}`} preserveAspectRatio={fit} overflow="hidden"><image href={href} width={sheet[0]} height={sheet[1]} preserveAspectRatio="none" /></svg>;
@@ -12,8 +12,8 @@ function Picture({ href, sheet, at: [sx, sy, sw, sh], x, y, w, stretch }: { href
   return <>{slice('mid', end - 0.5, w - end * 2 + 1, 0.4, 0.2, 'none')}{slice('left', 0, end, 0, 0.4, 'none')}{slice('right', w - end, end, 0.6, 0.4, 'none')}</>;
 }
 
-/** `artSrc` is given only while the pictures were not uploaded yet */
-export function KeyboardView({ config: c, down, className, artSrc }: { artSrc?: string; config: KeyboardConfig; down: ReadonlySet<string>; className?: string }) {
+/** `artSrc` is given only while the pictures were not uploaded yet; `only` shows a single key, filling the drawing */
+export function KeyboardView({ config: c, down, className, artSrc, only }: { artSrc?: string; only?: string; config: KeyboardConfig; down: ReadonlySet<string>; className?: string }) {
   const l = KEYBOARD_LAYOUTS[c.layout], canvas = keyboardCanvas(c), m = keyboardMargin(c), height = canvas.height - m * 2, side = U - GAP, r = side * c.radius;
   const paint = (id: string) => { const on = down.has(id); return { fill: on ? c.colors.pressed : c.colors.key, fillOpacity: on ? 1 : c.keyOpacity, stroke: on ? c.colors.pressed : c.colors.border, strokeWidth: 3, style: { transition: 'fill .06s, fill-opacity .06s', filter: on && c.glow ? `drop-shadow(0 0 7px ${c.colors.pressed})` : undefined } }; };
   const art = c.skin === 'upload' ? c.art : null;
@@ -33,11 +33,12 @@ export function KeyboardView({ config: c, down, className, artSrc }: { artSrc?: 
     const k = l.keys.find(([key]) => key === id);
     return k ? { x: k[1] * U + GAP / 2, y: k[2] * U + GAP / 2, w: (k[3] ?? 1) * U - GAP, h: side, r } : null;
   };
-  return <svg viewBox={`${-m} ${-m} ${canvas.width} ${canvas.height}`} className={className} style={{ display: 'block', width: '100%', height: 'auto' }} role="img" aria-label="Teclas na tela">
+  const one = only ? l.keys.find(k => k[0] === only) : undefined;
+  return <svg viewBox={one ? `${one[1] * U} ${one[2] * U} ${(one[3] ?? 1) * U} ${U}` : `${-m} ${-m} ${canvas.width} ${canvas.height}`} className={className} style={{ display: 'block', width: '100%', height: 'auto' }} role="img" aria-label="Teclas na tela">
     {photos && <PhotoDefs uid={uid} />}
-    {l.keys.map(([id, x, y, w = 1]) => { const label = KEY_LABELS[id] ?? id, kw = w * U - GAP, on = down.has(id), pic = picture(id, on);
+    {(one ? [one] : l.keys).map(([id, x, y, w = 1]) => { const label = KEY_LABELS[id] ?? id, kw = w * U - GAP, on = down.has(id), pic = picture(id, on);
       const photo = photos?.keys[id as keyof typeof photos.keys], at = art?.parts[id as keyof typeof art.parts];
-      if (art && photo && at) return <PhotoKey key={id} id={id} uid={uid} label={label} on={on} look={photos!.look} color={photo.color} href={artSrc ?? `/media/${art.asset}`} sheet={art.sheet} at={at} x={x * U + GAP / 2} y={y * U + GAP / 2} w={kw} h={side} r={r} />;
+      if (art && photo && at) return <PhotoKey key={id} id={id} uid={uid} label={label} on={on} look={photos!.look} own={photo.letter} color={photo.color} href={artSrc ?? `/media/${art.asset}`} sheet={art.sheet} at={at} x={x * U + GAP / 2} y={y * U + GAP / 2} w={kw} h={side} r={r} />;
       const letter = <text x={x * U + U * w / 2} y={y * U + U / 2} dy="0.35em" textAnchor="middle" fontFamily="'Inter', 'Segoe UI', sans-serif" fontWeight={700} fontSize={label.length > 1 ? 24 : 36} fill={on && !pic?.lit ? c.colors.pressedLabel : c.colors.label}>{label}</text>;
       if (art && pic) return <g key={id} data-key={id} data-on={on || undefined} style={pic.lit ? { filter: 'brightness(1.6)' } : undefined}
         transform={pic.lit ? `translate(${(x + w / 2) * U} ${(y + 0.5) * U}) scale(.94) translate(${-(x + w / 2) * U} ${-(y + 0.5) * U})` : undefined}>
