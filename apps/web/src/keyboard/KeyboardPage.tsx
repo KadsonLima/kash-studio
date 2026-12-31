@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Keyboard, RotateCcw, Upload } from 'lucide-react';
-import { DEFAULT_KEYBOARD, KEYBOARD_COLOR_KEYS, KEYBOARD_DARK, KEYBOARD_LAYOUTS, THEMES, THEME_IDS, keyboardCanvas, keyboardColors, type KeyboardConfig, type KeyboardLayout } from '@kash/contracts';
+import { DEFAULT_KEYBOARD, KEYBOARD_COLOR_KEYS, KEYBOARD_DARK, KEYBOARD_LAYOUTS, THEMES, THEME_IDS, keyboardCanvas, keyboardColors, type KeyboardArt, type KeyboardConfig, type KeyboardLayout } from '@kash/contracts';
 import { api } from '../lib/api.ts';
 import { uploadSheet } from '../lib/pieces.ts';
 import { Button, Card, Field, PageHeader, Select, Spinner, Toggle, useAction } from '../shell/ui.tsx';
@@ -8,6 +8,7 @@ import { CopyUrl } from '../shell/music.tsx';
 import { PressFxCard } from '../pressfx/PressFxCard.tsx';
 import { KeyArtCard } from './KeyArtCard.tsx';
 import { KeyboardView } from './KeyboardView.tsx';
+import { ReadyKeysCard } from './ReadyKeysCard.tsx';
 import { demoKeys, watchPageKeys } from './keys.ts';
 
 const COLOR_LABEL: Record<(typeof KEYBOARD_COLOR_KEYS)[number], string> = { key: 'Tecla', border: 'Borda', label: 'Letra', pressed: 'Tecla apertada', pressedLabel: 'Letra apertada' };
@@ -37,6 +38,7 @@ export default function KeyboardPage() {
   const [local, setLocal] = useState<{ blob: Blob; url: string } | null>(null);
   useEffect(() => () => { if (local) URL.revokeObjectURL(local.url); }, [local]);
   const set = (p: Partial<KeyboardConfig>) => setC(x => ({ ...x, ...p }));
+  const applyArt = (art: KeyboardArt, blob: Blob) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art }); };
   const size = keyboardCanvas(c), dirty = JSON.stringify(c) !== JSON.stringify(saved);
   const publish = () => run('save', async () => {
     let next = c;
@@ -60,20 +62,11 @@ export default function KeyboardPage() {
         </div>
       </section>
 
-      <Card title="Colocar no OBS">
-        <ol className="list-decimal space-y-2.5 pl-5 text-sm text-mute [&_b]:text-ink">
-          <li><a href="/kash-teclas.lua" download className="font-medium text-ink underline"><Download size={14} className="mr-1 inline" aria-hidden="true" />Baixe o script</a> e guarde em uma pasta que você não vai apagar.</li>
-          <li>No OBS, abra <b>Ferramentas → Scripts</b>, clique em <b>+</b> e escolha o arquivo. Só precisa fazer isso uma vez.</li>
-          <li>Copie a URL e adicione uma fonte <b>Navegador</b> com <b>{size.width}</b> de largura e <b>{size.height}</b> de altura.</li>
-        </ol>
-        <p className="mt-3 text-xs text-mute">Funciona no Windows. Se o jogo abre como administrador, abra o OBS como administrador também.</p>
-        <p className="mt-2 text-xs text-mute">O script lê só as teclas do jogo, não grava e não envia nada pela internet. Quem assiste vê as teclas que aparecem no widget, até quando você escreve no chat. Para mostrar só no jogo, escreva parte do nome da janela dele nas opções do script, por exemplo <b className="text-ink">FiveM</b>.</p>
-        <Button className="mt-3" size="sm" variant="quiet" busy={busy === 'token'} onClick={() => confirm('Gerar uma URL nova? A atual para de funcionar no OBS.') && run('token', async () => setUrl((await api('/api/keyboard/token', { method: 'POST' })).overlayUrl), 'URL nova pronta. Cole no OBS.')}><RotateCcw size={14} />Gerar URL nova</Button>
-      </Card>
-
       <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect) setDemo(fx.effect !== 'none'); set({ fx }); }} note={`Com efeito, o desenho ganha uma folga em volta. No OBS, use ${size.width} × ${size.height} para as teclas ficarem do mesmo tamanho.`} />
 
-      <KeyArtCard config={c} src={local?.url} onUse={() => set({ skin: 'upload' })} onClear={() => { setLocal(null); set({ skin: 'drawn', art: null }); }} onArt={(art, blob) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art }); }} />
+      <ReadyKeysCard config={c} onArt={applyArt} />
+
+      <KeyArtCard config={c} src={local?.url} onUse={() => set({ skin: 'upload' })} onClear={() => { setLocal(null); set({ skin: 'drawn', art: null }); }} onArt={applyArt} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Teclas">
@@ -85,7 +78,7 @@ export default function KeyboardPage() {
           <div className="mt-3"><Toggle checked={c.mouse} onChange={v => set({ mouse: v })} label="Mostrar o mouse" hint="Os dois botões, ao lado das teclas." /></div>
         </Card>
 
-        <Card title="Cores" action={c.skin === 'upload' && <Button size="sm" variant="quiet" onClick={() => set({ skin: 'drawn' })}>Usar teclas prontas</Button>}>
+        <Card title="Cores" action={c.skin === 'upload' && <Button size="sm" variant="quiet" onClick={() => set({ skin: 'drawn' })}>Usar teclas simples</Button>}>
           {c.skin === 'upload' && <p className="mb-3 text-sm text-mute">No seu desenho, só as cores das letras valem.</p>}
           <div role="radiogroup" aria-label="Cores prontas" className="grid grid-cols-2 gap-2 sm:grid-cols-3">
             {PRESETS.map(p => { const on = JSON.stringify(p.colors) === JSON.stringify(c.colors); return <button key={p.id} role="radio" aria-checked={on} onClick={() => set({ colors: p.colors })} className={`flex items-center gap-2.5 ${chip(on)}`}>
@@ -106,6 +99,17 @@ export default function KeyboardPage() {
           </div>
         </Card>
       </div>
+
+      <Card title="Colocar no OBS">
+        <ol className="list-decimal space-y-2.5 pl-5 text-sm text-mute [&_b]:text-ink">
+          <li><a href="/kash-teclas.lua" download className="font-medium text-ink underline"><Download size={14} className="mr-1 inline" aria-hidden="true" />Baixe o script</a> e guarde em uma pasta que você não vai apagar.</li>
+          <li>No OBS, abra <b>Ferramentas → Scripts</b>, clique em <b>+</b> e escolha o arquivo. Só precisa fazer isso uma vez.</li>
+          <li>Copie a URL e adicione uma fonte <b>Navegador</b> com <b>{size.width}</b> de largura e <b>{size.height}</b> de altura.</li>
+        </ol>
+        <p className="mt-3 text-xs text-mute">Funciona no Windows. Se o jogo abre como administrador, abra o OBS como administrador também.</p>
+        <p className="mt-2 text-xs text-mute">O script lê só as teclas do jogo, não grava e não envia nada pela internet. Quem assiste vê as teclas que aparecem no widget, até quando você escreve no chat. Para mostrar só no jogo, escreva parte do nome da janela dele nas opções do script, por exemplo <b className="text-ink">FiveM</b>.</p>
+        <Button className="mt-3" size="sm" variant="quiet" busy={busy === 'token'} onClick={() => confirm('Gerar uma URL nova? A atual para de funcionar no OBS.') && run('token', async () => setUrl((await api('/api/keyboard/token', { method: 'POST' })).overlayUrl), 'URL nova pronta. Cole no OBS.')}><RotateCcw size={14} />Gerar URL nova</Button>
+      </Card>
     </div>}
   </>;
 }

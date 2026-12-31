@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.0
+- Controle: L1, R1 e os gatilhos só acendem, sem o efeito ao apertar.
+- Teclas: dois desenhos prontos no estilo cyberpunk jamaicano, um que acende em amarelo e outro em vermelho.
+- Teclas: o efeito ao apertar agora fica logo abaixo da prévia, e as instruções do OBS foram para o fim da página.
+
 ## 0.14.0
 - Teclas e Controle: efeito ao apertar (onda, faíscas, clarão ou notas musicais), com cor, cores variadas e tamanho. Funciona em qualquer visual, até no desenho enviado. Vem desligado.
 

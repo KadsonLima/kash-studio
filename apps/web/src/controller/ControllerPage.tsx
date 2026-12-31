@@ -71,7 +71,7 @@ export default function ControllerPage() {
         </div>
       </section>
 
-      <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect && !info) setDemo(fx.effect !== 'none'); set({ fx }); }} />
+      <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect && !info) setDemo(fx.effect !== 'none'); set({ fx }); }} note="L1, R1 e os gatilhos só acendem, sem efeito." />
 
       <Card title="Realistas">
         <div role="radiogroup" aria-label="Controles realistas" className="grid grid-cols-2 gap-2 sm:grid-cols-4">

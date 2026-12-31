@@ -60,8 +60,8 @@ export function demoPad(ms: number): PadState {
   return { buttons, axes: [Math.cos(t * 1.6) * 0.9, Math.sin(t * 1.6) * 0.9, Math.sin(t * 1.1) * 0.8, Math.cos(t * 2.3) * 0.4].map(round) };
 }
 
-/** buttons counted as pressed, by number. A trigger resting half way must not fire again and again */
+/** buttons that fire a press effect, by number: bumpers and triggers (4 to 7) only light up */
 export function pressedIn(before: ReadonlySet<string>, p: PadState): ReadonlySet<string> {
-  const now = p.buttons.flatMap((v, i) => (v > 0 && (i !== 6 && i !== 7 || v >= (before.has(String(i)) ? 0.1 : 0.3)) ? [String(i)] : []));
+  const now = p.buttons.flatMap((v, i) => (v > 0 && (i < 4 || i > 7) ? [String(i)] : []));
   return now.length === before.size && now.every(i => before.has(i)) ? before : new Set(now);
 }

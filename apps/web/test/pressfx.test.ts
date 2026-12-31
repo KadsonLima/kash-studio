@@ -9,13 +9,10 @@ it('fires once per press, not while held', () => {
   expect(fresh(new Set(['W', 'A']), new Set(['A']))).toEqual([]);
 });
 
-it('a trigger resting half way fires once', () => {
-  const pad = (v: number) => ({ ...EMPTY_PAD, buttons: EMPTY_PAD.buttons.map((_, i) => (i === 7 ? v : i === 0 ? 1 : 0)) });
-  let down: ReadonlySet<string> = new Set(), shots = 0;
-  for (const v of [0.05, 0.29, 0.31, 0.28, 0.33, 0.2, 0.9, 0.05, 0]) { const now = pressedIn(down, pad(v)); shots += fresh(down, now).filter(i => i === '7').length; down = now; }
-  expect(shots).toBe(1);
-  expect([...down]).toEqual(['0']);
-  expect(pressedIn(down, pad(0))).toBe(down);  // nothing new: no redraw
+it('bumpers and triggers never fire; the other buttons do', () => {
+  const all = { ...EMPTY_PAD, buttons: EMPTY_PAD.buttons.map(() => 1) }, down = pressedIn(new Set(), all);
+  expect([...down].map(Number)).toEqual([0, 1, 2, 3, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+  expect(pressedIn(down, all)).toBe(down);  // nothing new: no redraw
 });
 
 it('older settings keep their look and size; an effect adds room around the keys', () => {
