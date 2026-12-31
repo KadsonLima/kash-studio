@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.16.1
+- Prévia do link no Discord, WhatsApp e X: título, lista do que dá para fazer, imagem e cor da marca. Ainda não conferida no Discord real.
+
 ## 0.16.0
 - Mensagens por voz: diga a palavra de chamada e "site", e o link vai para o chat pela sua conta. A mensagem pode ser trocada, e dá para criar até 10, em Fila e player.
 
