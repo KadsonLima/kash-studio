@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.0
+- Teclas: "Uma imagem em cada tecla". Clique na tecla, escolha qualquer foto ou splash art e arraste para enquadrar. Sem Photoshop e sem nome de arquivo certo.
+- Nas teclas com imagem dá para ajustar brilho, cor de cada tecla, movimento, zoom, velocidade, borda, sombra e letra, ou partir de um dos quatro estilos prontos.
+
 ## 0.17.1
 - Estatísticas: as barras de "Pedidos por hora" voltaram a mostrar a altura certa. Antes apareciam todas achatadas.
 

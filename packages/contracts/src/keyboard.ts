@@ -30,9 +30,37 @@ export const KeyboardArtSchema = z.object({
 }).strict();
 export type KeyboardArt = z.infer<typeof KeyboardArtSchema>;
 
+/** how a key with a picture looks and moves. Everything is drawn live over the plain picture, so it can change without sending it again */
+export const PhotoLookSchema = z.object({
+  back: hex,                                // behind see-through pictures
+  dim: z.number().min(0).max(1),            // light of the picture while released
+  gray: z.number().min(0).max(1),           // how much colour it loses while released
+  boost: z.number().min(1).max(2),          // light and colour while pressed
+  vignette: z.number().min(0).max(1),       // dark edges that blend the picture into the key
+  glow: z.number().min(0).max(1),
+  zoom: z.number().min(0).max(0.4),         // the picture grows inside the pressed key
+  sink: z.number().min(0).max(1),           // the pressed key goes down and shrinks
+  speed: z.number().int().min(0).max(600),  // ms
+  border: z.number().min(0).max(6), borderColor: hex, borderOn: hex,
+  letter: z.enum(['corner', 'center', 'none']), letterSize: z.number().min(0.5).max(2), letterColor: hex, letterOn: hex,
+}).strict();
+export type PhotoLook = z.infer<typeof PhotoLookSchema>;
+export const PHOTO_LOOKS: Record<'glow' | 'soft' | 'neon' | 'clean', { name: string; look: PhotoLook }> = {
+  glow: { name: 'Olhar aceso', look: { back: '#0A0A0E', dim: 0.4, gray: 0.35, boost: 1.2, vignette: 0.85, glow: 0.7, zoom: 0.06, sink: 0.3, speed: 160, border: 2, borderColor: '#2A2A33', borderOn: '#FFFFFF', letter: 'corner', letterSize: 1, letterColor: '#9A9AA5', letterOn: '#FFFFFF' } },
+  soft: { name: 'Suave', look: { back: '#15171C', dim: 0.65, gray: 0, boost: 1.05, vignette: 0.35, glow: 0.3, zoom: 0.04, sink: 0.2, speed: 260, border: 1.5, borderColor: '#4A4D57', borderOn: '#FFFFFF', letter: 'corner', letterSize: 1, letterColor: '#FFFFFF', letterOn: '#FFFFFF' } },
+  neon: { name: 'Neon forte', look: { back: '#050508', dim: 0.2, gray: 1, boost: 1.45, vignette: 0.6, glow: 1, zoom: 0.14, sink: 0.6, speed: 90, border: 3, borderColor: '#33333D', borderOn: '#FFFFFF', letter: 'center', letterSize: 1.2, letterColor: '#C8C8D0', letterOn: '#FFFFFF' } },
+  clean: { name: 'Limpo', look: { back: '#15171C', dim: 0.55, gray: 0, boost: 1, vignette: 0, glow: 0, zoom: 0, sink: 0.35, speed: 80, border: 0, borderColor: '#FFFFFF', borderOn: '#FFFFFF', letter: 'none', letterSize: 1, letterColor: '#FFFFFF', letterOn: '#FFFFFF' } },
+};
+export const KeyPhotosSchema = z.object({
+  look: PhotoLookSchema,
+  keys: z.partialRecord(z.enum(keyIds), z.object({ color: hex }).strict()),  // keys of `art` that are plain pictures, and the light of each
+}).strict();
+export type KeyPhotos = z.infer<typeof KeyPhotosSchema>;
+
 export const KeyboardConfigSchema = z.object({
   skin: z.enum(['drawn', 'upload']).default('drawn'),
   art: KeyboardArtSchema.nullable().default(null),  // kept while the drawn keys are in use
+  photos: KeyPhotosSchema.nullable().default(null),
   layout: z.enum(Object.keys(KEYBOARD_LAYOUTS) as [KeyboardLayout, ...KeyboardLayout[]]),
   mouse: z.boolean(),
   colors: z.object({ key: hex, border: hex, label: hex, pressed: hex, pressedLabel: hex }).strict(),
@@ -49,14 +77,17 @@ export function keyboardColors(theme: ThemeId): KeyboardConfig['colors'] {
   const p = THEMES[theme].palette;
   return { key: p.surface, border: p.dim, label: p.text, pressed: p.accent, pressedLabel: p.bg };
 }
-export const DEFAULT_KEYBOARD: KeyboardConfig = { skin: 'drawn', art: null, layout: 'wasd', mouse: false, colors: KEYBOARD_DARK, keyOpacity: 0.85, radius: 0.18, glow: false, fx: NO_FX, hideAfterSec: 0 };
+export const DEFAULT_KEYBOARD: KeyboardConfig = { skin: 'drawn', art: null, photos: null, layout: 'wasd', mouse: false, colors: KEYBOARD_DARK, keyOpacity: 0.85, radius: 0.18, glow: false, fx: NO_FX, hideAfterSec: 0 };
 
 /** size of one key with its gap, in pixels of the recommended OBS source */
 export const KEY_UNIT = 100;
 export const MOUSE_WIDTH = 1.9;  // in keys, with the space before it
-/** free space around the keys, so an effect on an outer key is not cut by the edge of the OBS source */
-export const keyboardMargin = (c: Pick<KeyboardConfig, 'fx'>) => (c.fx.effect === 'none' ? 0 : 40);
-export function keyboardCanvas(c: Pick<KeyboardConfig, 'layout' | 'mouse' | 'fx'>): { width: number; height: number } {
+/** the pictures in use, if any */
+export const activePhotos = (c: Pick<KeyboardConfig, 'skin' | 'photos'>): KeyPhotos | null => (c.skin === 'upload' && c.photos && Object.keys(c.photos.keys).length ? c.photos : null);
+type Room = Pick<KeyboardConfig, 'fx' | 'skin' | 'photos'>;
+/** free space around the keys, so an effect or a light on an outer key is not cut by the edge of the OBS source */
+export const keyboardMargin = (c: Room) => (c.fx.effect !== 'none' || activePhotos(c)?.look.glow ? 40 : 0);
+export function keyboardCanvas(c: Room & Pick<KeyboardConfig, 'layout' | 'mouse'>): { width: number; height: number } {
   const l = KEYBOARD_LAYOUTS[c.layout], m = keyboardMargin(c) * 2;
   return { width: Math.round((l.width + (c.mouse ? MOUSE_WIDTH : 0)) * KEY_UNIT) + m, height: l.height * KEY_UNIT + m };
 }

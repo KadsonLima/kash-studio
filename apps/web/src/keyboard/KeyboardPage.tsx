@@ -7,8 +7,10 @@ import { Button, Card, Field, PageHeader, Select, Spinner, Toggle, useAction } f
 import { CopyUrl } from '../shell/music.tsx';
 import { PressFxCard } from '../pressfx/PressFxCard.tsx';
 import { KeyArtCard } from './KeyArtCard.tsx';
+import { KeyPicturesCard } from './KeyPicturesCard.tsx';
 import { KeyboardView } from './KeyboardView.tsx';
 import { ReadyKeysCard } from './ReadyKeysCard.tsx';
+import { withoutPhotos } from './keyPictures.ts';
 import { demoKeys, watchPageKeys } from './keys.ts';
 
 const COLOR_LABEL: Record<(typeof KEYBOARD_COLOR_KEYS)[number], string> = { key: 'Tecla', border: 'Borda', label: 'Letra', pressed: 'Tecla apertada', pressedLabel: 'Letra apertada' };
@@ -38,7 +40,10 @@ export default function KeyboardPage() {
   const [local, setLocal] = useState<{ blob: Blob; url: string } | null>(null);
   useEffect(() => () => { if (local) URL.revokeObjectURL(local.url); }, [local]);
   const set = (p: Partial<KeyboardConfig>) => setC(x => ({ ...x, ...p }));
-  const applyArt = (art: KeyboardArt, blob: Blob) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art }); };
+  const applyArt = (art: KeyboardArt, blob: Blob, photos: KeyboardConfig['photos'] = null) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art, photos }); };
+  // art from elsewhere replaces what the picture card was editing, so that card starts over
+  const [round, setRound] = useState(0);
+  const restart = () => setRound(n => n + 1);
   const size = keyboardCanvas(c), dirty = JSON.stringify(c) !== JSON.stringify(saved);
   const publish = () => run('save', async () => {
     let next = c;
@@ -62,11 +67,13 @@ export default function KeyboardPage() {
         </div>
       </section>
 
-      <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect) setDemo(fx.effect !== 'none'); set({ fx }); }} note={`Com efeito, o desenho ganha uma folga em volta. No OBS, use ${size.width} × ${size.height} para as teclas ficarem do mesmo tamanho.`} />
+      <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect) setDemo(fx.effect !== 'none'); set({ fx }); }} note={`Com efeito ou brilho, o desenho ganha uma folga em volta. No OBS, use ${size.width} × ${size.height} para as teclas ficarem do mesmo tamanho.`} />
 
-      <ReadyKeysCard config={c} onArt={applyArt} />
+      <KeyPicturesCard key={round} config={c} src={local?.url} onArt={applyArt} onChange={p => { if (p.art === null) setLocal(null); set(p); }} />
 
-      <KeyArtCard config={c} src={local?.url} onUse={() => set({ skin: 'upload' })} onClear={() => { setLocal(null); set({ skin: 'drawn', art: null }); }} onArt={applyArt} />
+      <ReadyKeysCard config={c} onArt={(art, blob) => { restart(); applyArt(art, blob); }} />
+
+      <KeyArtCard config={c} src={local?.url} onUse={() => set({ skin: 'upload' })} onClear={() => { restart(); setLocal(null); set({ skin: 'drawn', art: null, photos: null }); }} onArt={(art, blob, added) => { restart(); applyArt(art, blob, withoutPhotos(c, added).photos); }} />
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Teclas">

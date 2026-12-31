@@ -7,18 +7,18 @@ import { KeyboardView } from './KeyboardView.tsx';
 import { buildKeyArt, keyTemplateZip } from './keyArt.ts';
 
 const NONE: ReadonlySet<string> = new Set();
-export function KeyArtCard({ config: c, src, onUse, onClear, onArt }: { config: KeyboardConfig; src?: string; onUse: () => void; onClear: () => void; onArt: (art: KeyboardArt, blob: Blob) => void }) {
+export function KeyArtCard({ config: c, src, onUse, onClear, onArt }: { config: KeyboardConfig; src?: string; onUse: () => void; onClear: () => void; onArt: (art: KeyboardArt, blob: Blob, added: string[]) => void }) {
   const { run, busy } = useAction();
   const [drag, setDrag] = useState(false);
   const [ignored, setIgnored] = useState<string[]>([]);
   const { art } = c, active = c.skin === 'upload';
   const add = (list: FileList | null) => {
     const files = [...(list ?? [])];
-    if (files.length) void run('art', async () => { setIgnored([]); const r = await buildKeyArt(files, art && { art, url: src ?? `/media/${art.asset}` }); setIgnored(r.ignored); onArt(r.art, r.blob); }, 'Teclas prontas. Confira e clique em Publicar.');
+    if (files.length) void run('art', async () => { setIgnored([]); const r = await buildKeyArt(files, art && { art, url: src ?? `/media/${art.asset}` }); setIgnored(r.ignored); onArt(r.art, r.blob, r.added); }, 'Teclas prontas. Confira e clique em Publicar.');
   };
   const own = art ? KEYBOARD_LAYOUTS[c.layout].keys.filter(([id]) => art.parts[id] || art.parts[`${id}-on`]).length : 0;
 
-  return <Card title="Com o seu desenho">
+  return <Card title="Com o seu desenho (Photoshop)">
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="space-y-4 text-sm text-mute">
         <p>Edite só o <b className="text-ink">tecla.png</b> e ele vale para todas as teclas, com a letra por cima. Quer uma tecla diferente? Envie o PNG dela, como <b className="text-ink">w.png</b> ou <b className="text-ink">shift.png</b>.</p>

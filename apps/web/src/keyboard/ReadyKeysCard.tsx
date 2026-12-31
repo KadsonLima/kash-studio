@@ -19,7 +19,7 @@ export function ReadyKeysCard({ config: c, onArt }: { config: KeyboardConfig; on
   return <Card title="Teclas prontas">
     <div className="grid gap-3 sm:grid-cols-2">
       {READY_KEYS.map(k => { const on = picked === k.id && c.skin === 'upload' && !!c.art; return <button key={k.id} type="button" aria-pressed={on} disabled={!!busy} onClick={() => pick(k.id)} className={`flex items-center gap-4 rounded-lg border p-3 text-left text-sm ${on ? 'border-accent bg-accent-soft' : 'border-line hover:border-mute'}`}>
-        <span className="block w-32 shrink-0"><KeyboardView config={{ ...c, skin: 'upload', art: READY_ART, layout: 'wasd', mouse: false, fx: { ...c.fx, effect: 'none' } }} artSrc={readySheet(k.id)} down={W} /></span>
+        <span className="block w-32 shrink-0"><KeyboardView config={{ ...c, skin: 'upload', art: READY_ART, photos: null, layout: 'wasd', mouse: false, fx: { ...c.fx, effect: 'none' } }} artSrc={readySheet(k.id)} down={W} /></span>
         <span><b className="block font-medium">{busy === k.id ? 'Carregando…' : k.name}</b><span className="text-xs text-mute">{k.description}</span></span>
       </button>; })}
     </div>

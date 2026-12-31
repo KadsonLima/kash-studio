@@ -1,4 +1,6 @@
-import { KEYBOARD_LAYOUTS, KEY_LABELS, KEY_UNIT as U, keyboardCanvas, keyboardMargin, type KeyboardConfig } from '@kash/contracts';
+import { useId } from 'react';
+import { KEYBOARD_LAYOUTS, KEY_LABELS, activePhotos, KEY_UNIT as U, keyboardCanvas, keyboardMargin, type KeyboardConfig } from '@kash/contracts';
+import { PhotoDefs, PhotoKey } from './PhotoKey.tsx';
 import { PressFx, type Spot } from '../pressfx/PressFx.tsx';
 
 const GAP = 16;
@@ -23,6 +25,7 @@ export function KeyboardView({ config: c, down, className, artSrc }: { artSrc?: 
     }
     return null;
   };
+  const photos = activePhotos(c), uid = useId().replace(/\W/g, '');
   // the mouse: two buttons on top of a body, as tall as two keys and centred on the block
   const mw = 130, mh = Math.min(2, l.height) * U - GAP, mx = l.width * U + 46, my = (height - mh) / 2, mid = mx + mw / 2, half = mh * 0.44, mr = mw / 2;
   const spot = (id: string): Spot | null => {
@@ -31,7 +34,10 @@ export function KeyboardView({ config: c, down, className, artSrc }: { artSrc?: 
     return k ? { x: k[1] * U + GAP / 2, y: k[2] * U + GAP / 2, w: (k[3] ?? 1) * U - GAP, h: side, r } : null;
   };
   return <svg viewBox={`${-m} ${-m} ${canvas.width} ${canvas.height}`} className={className} style={{ display: 'block', width: '100%', height: 'auto' }} role="img" aria-label="Teclas na tela">
+    {photos && <PhotoDefs uid={uid} />}
     {l.keys.map(([id, x, y, w = 1]) => { const label = KEY_LABELS[id] ?? id, kw = w * U - GAP, on = down.has(id), pic = picture(id, on);
+      const photo = photos?.keys[id as keyof typeof photos.keys], at = art?.parts[id as keyof typeof art.parts];
+      if (art && photo && at) return <PhotoKey key={id} id={id} uid={uid} label={label} on={on} look={photos!.look} color={photo.color} href={artSrc ?? `/media/${art.asset}`} sheet={art.sheet} at={at} x={x * U + GAP / 2} y={y * U + GAP / 2} w={kw} h={side} r={r} />;
       const letter = <text x={x * U + U * w / 2} y={y * U + U / 2} dy="0.35em" textAnchor="middle" fontFamily="'Inter', 'Segoe UI', sans-serif" fontWeight={700} fontSize={label.length > 1 ? 24 : 36} fill={on && !pic?.lit ? c.colors.pressedLabel : c.colors.label}>{label}</text>;
       if (art && pic) return <g key={id} data-key={id} data-on={on || undefined} style={pic.lit ? { filter: 'brightness(1.6)' } : undefined}
         transform={pic.lit ? `translate(${(x + w / 2) * U} ${(y + 0.5) * U}) scale(.94) translate(${-(x + w / 2) * U} ${-(y + 0.5) * U})` : undefined}>

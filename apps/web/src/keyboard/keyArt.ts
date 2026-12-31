@@ -3,7 +3,8 @@ import { NO_ASSET, canvas, encodeSheet, pack, readImages, splitName, text, toPng
 
 // The user's own keys. One picture ("tecla") serves every key, with our letter on top; a picture named after a key
 // replaces that key whole. Each picture is the full cell of the key, gap included, so glows and shadows fit.
-const CELL = 240, MAX_RATIO = 6;
+export const CELL = 240;
+const MAX_RATIO = 6;
 const NAMES: Record<string, string> = { tecla: 'KEY', espaco: 'SPACE', space: 'SPACE', shift: 'SHIFT', ctrl: 'CTRL', control: 'CTRL', alt: 'ALT', tab: 'TAB', esc: 'ESC', cima: 'UP', baixo: 'DOWN', esquerda: 'LEFT', direita: 'RIGHT', 'seta-cima': 'UP', 'seta-baixo': 'DOWN', 'seta-esquerda': 'LEFT', 'seta-direita': 'RIGHT' };
 const FILE: Record<string, string> = { SPACE: 'espaco', UP: 'seta-cima', DOWN: 'seta-baixo', LEFT: 'seta-esquerda', RIGHT: 'seta-direita' };
 const ALL = new Set(Object.values(KEYBOARD_LAYOUTS).flatMap(l => l.keys.map(k => k[0])));
@@ -15,24 +16,32 @@ export function keyPartOf(file: string): string | null {
 }
 
 /** Adds or replaces pictures, keeping the ones already there */
-export async function buildKeyArt(files: File[], old: { art: KeyboardArt; url: string } | null): Promise<{ art: KeyboardArt; blob: Blob; ignored: string[] }> {
+export async function buildKeyArt(files: File[], old: { art: KeyboardArt; url: string } | null): Promise<{ art: KeyboardArt; blob: Blob; ignored: string[]; added: string[] }> {
   const { found, ignored } = await readImages(files, keyPartOf);
   if (!found.size) throw new Error('nenhuma tecla reconhecida: use os nomes de arquivo do modelo, em PNG');
-  const pieces = new Map<string, { img: CanvasImageSource; from: [number, number, number, number]; size: [number, number] }>();
+  const add: [string, Piece][] = [];
+  for (const [part, { file, img }] of found) {
+    if (img.width / img.height > MAX_RATIO || img.height / img.width > 2) throw new Error(`${file.name} tem ${img.width} × ${img.height}: comprido demais para uma tecla`);
+    const k = Math.min(1, CELL / img.height);
+    add.push([part, { img, from: [0, 0, img.width, img.height], size: [Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k))] }]);
+  }
+  return { ...await packKeyArt(add, old), ignored, added: add.map(([part]) => part.replace(/-on$/, '')) };
+}
+
+interface Piece { img: CanvasImageSource; from: [number, number, number, number]; size: [number, number] }
+/** one sheet with the old pieces and the new ones over them */
+export async function packKeyArt(add: [part: string, piece: Piece][], old: { art: KeyboardArt; url: string } | null): Promise<{ art: KeyboardArt; blob: Blob }> {
+  const pieces = new Map<string, Piece>();
   if (old) {
     const img = new Image(); img.src = old.url; await img.decode();
     for (const [part, at] of Object.entries(old.art.parts)) if (at) { const [x, y, w, h] = at; pieces.set(part, { img, from: [x, y, w, h], size: [w, h] }); }
   }
-  for (const [part, { file, img }] of found) {
-    if (img.width / img.height > MAX_RATIO || img.height / img.width > 2) throw new Error(`${file.name} tem ${img.width} × ${img.height}: comprido demais para uma tecla`);
-    const k = Math.min(1, CELL / img.height);
-    pieces.set(part, { img, from: [0, 0, img.width, img.height], size: [Math.max(1, Math.round(img.width * k)), Math.max(1, Math.round(img.height * k))] });
-  }
+  for (const [part, piece] of add) pieces.set(part, piece);
   const list = [...pieces], sheetW = 2048, { at, height } = pack(list.map(([, p]) => p.size), sheetW), [sheet, g] = canvas(sheetW, height);
   const parts: Record<string, number[]> = {};
   g.imageSmoothingQuality = 'high';
   list.forEach(([part, { img, from, size: [w, h] }], i) => { g.drawImage(img, ...from, at[i][0], at[i][1], w, h); parts[part] = [at[i][0], at[i][1], w, h]; });
-  return { art: { asset: NO_ASSET, sheet: [sheetW, height], parts: parts as KeyboardArt['parts'] }, blob: await encodeSheet(sheet), ignored };
+  return { art: { asset: NO_ASSET, sheet: [sheetW, height], parts: parts as KeyboardArt['parts'] }, blob: await encodeSheet(sheet) };
 }
 
 const README = `COMO FAZER AS SUAS TECLAS
@@ -41,7 +50,7 @@ JEITO FÁCIL: UM DESENHO PARA TODAS
 1. Edite tecla.png no Photoshop, Photopea ou outro editor. O fundo é transparente.
 2. Se quiser, edite também tecla-apertado.png, que aparece ao apertar.
    Sem ele, a sua tecla clareia sozinha.
-3. Em Jamaica Studio > Teclas > Com o seu desenho, envie o arquivo.
+3. Em Jamaica Studio > Teclas > Com o seu desenho (Photoshop), envie o arquivo.
 A letra entra por cima, na cor que você escolher na página.
 Nas teclas largas, só o meio do desenho estica.
 
