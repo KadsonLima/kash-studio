@@ -155,7 +155,7 @@ function Canvas({ state }: { state: RenderCtx['state'] }) {
               onResizeStop={(_, __, el, ___, p) => editComponent(c.id, x => { x.w = Math.round(el.offsetWidth); x.h = Math.round(el.offsetHeight); x.x = Math.round(p.x); x.y = Math.round(p.y); })}
               resizeHandleClasses={Object.fromEntries(['top', 'right', 'bottom', 'left', 'topRight', 'bottomRight', 'bottomLeft', 'topLeft'].map(k => [k, 'kash-handle']))}>
               <div style={{ position: 'absolute', inset: 0, opacity: c.opacity, transform: c.rotation ? `rotate(${c.rotation}deg)` : undefined, pointerEvents: 'none' }}><ComponentBody c={c} ctx={ctx} /></div>
-              <div className={`absolute inset-0 ${sel ? 'outline outline-2 outline-[#9146FF]' : 'hover:outline hover:outline-1 hover:outline-[#9146FF]/60'} ${c.locked ? 'cursor-not-allowed' : 'cursor-move'}`} style={{ outlineOffset: 0 }} />
+              <div className={`absolute inset-0 ${sel ? 'outline outline-2 outline-accent' : 'hover:outline hover:outline-1 hover:outline-accent/60'} ${c.locked ? 'cursor-not-allowed' : 'cursor-move'}`} style={{ outlineOffset: 0 }} />
             </Rnd>;
           })}
           {guides.map((g, i) => g.v !== undefined
@@ -164,7 +164,7 @@ function Canvas({ state }: { state: RenderCtx['state'] }) {
         </div>
       </div>
     </div>
-    <style>{`.kash-handle { width: ${10 / z}px !important; height: ${10 / z}px !important; background: #fff; border: ${1.5 / z}px solid #9146FF; border-radius: 2px; }
+    <style>{`.kash-handle { width: ${10 / z}px !important; height: ${10 / z}px !important; background: #fff; border: ${1.5 / z}px solid #009B3A; border-radius: 2px; }
       .kash-handle:not([class*=Right]):not([class*=Left]) { left: 50% !important; transform: translateX(-50%); }
       .kash-handle[class]{ z-index: 10 }`}</style>
   </div>;

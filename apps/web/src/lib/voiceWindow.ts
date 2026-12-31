@@ -5,4 +5,4 @@ export function setVoiceLogin(on: boolean) { try { if (on) sessionStorage.setIte
 /** must be called from a click, or the browser blocks it */
 export const openVoiceWindow = () => window.open('/voz', 'kash-voz', 'popup,width=420,height=460');
 /** kash-atalhos.lua finds the window by this title */
-export const VOICE_TITLE = 'Kash Voz';
+export const VOICE_TITLE = 'Jamaica Voz';

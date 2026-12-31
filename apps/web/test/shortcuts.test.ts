@@ -5,7 +5,7 @@ import { panelShortcut } from '../src/shell/music.tsx';
 
 it('the OBS script offers exactly the actions the server knows', () => {
   const lua = readFileSync(new URL('../public/kash-atalhos.lua', import.meta.url), 'utf8');
-  expect([...lua.matchAll(/\{ "(\w+)", "Kash: /g)].map(m => m[1])).toEqual([...SHORTCUTS]);
+  expect([...lua.matchAll(/\{ "(\w+)", "Jamaica: /g)].map(m => m[1])).toEqual([...SHORTCUTS]);
 });
 
 it('panel keys work outside text fields and without modifiers', () => {

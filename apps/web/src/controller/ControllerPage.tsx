@@ -113,8 +113,8 @@ export default function ControllerPage() {
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
             <Field label="Esconder quando parado"><Select value={c.hideAfterSec} onChange={e => set({ hideAfterSec: Number(e.target.value) })}>{HIDE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
             <Field label="Qual controle"><Select value={c.pad} onChange={e => set({ pad: Number(e.target.value) })}><option value={-1}>O que eu usar</option>{[0, 1, 2, 3].map(i => <option key={i} value={i}>Controle {i + 1}</option>)}</Select></Field>
-            <Field label={`Opacidade: ${Math.round(c.opacity * 100)}%`}><input type="range" className="w-full accent-[#9146FF]" min={0.2} max={1} step={0.05} value={c.opacity} onChange={e => set({ opacity: Number(e.target.value) })} /></Field>
-            <Field label={`Zona morta: ${Math.round(c.deadzone * 100)}%`} hint="Aumente se o analógico se mexe sozinho."><input type="range" className="w-full accent-[#9146FF]" min={0} max={0.5} step={0.01} value={c.deadzone} onChange={e => set({ deadzone: Number(e.target.value) })} /></Field>
+            <Field label={`Opacidade: ${Math.round(c.opacity * 100)}%`}><input type="range" className="w-full accent-accent" min={0.2} max={1} step={0.05} value={c.opacity} onChange={e => set({ opacity: Number(e.target.value) })} /></Field>
+            <Field label={`Zona morta: ${Math.round(c.deadzone * 100)}%`} hint="Aumente se o analógico se mexe sozinho."><input type="range" className="w-full accent-accent" min={0} max={0.5} step={0.01} value={c.deadzone} onChange={e => set({ deadzone: Number(e.target.value) })} /></Field>
           </div>
         </Card>
       </div>
@@ -125,7 +125,7 @@ export default function ControllerPage() {
           <li>Use <b>{size.width}</b> de largura e <b>{size.height}</b> de altura. Em outro tamanho o desenho se ajusta sozinho.</li>
           <li>Ligue o controle no mesmo PC do OBS e <b>aperte um botão</b>: ele só aparece depois do primeiro toque.</li>
         </ol>
-        <p className="mt-3 text-xs text-mute">O que você aperta fica só no seu PC, nada é enviado para o Kash Studio. A URL é secreta: não mostre na live.</p>
+        <p className="mt-3 text-xs text-mute">O que você aperta fica só no seu PC, nada é enviado para o Jamaica Studio. A URL é secreta: não mostre na live.</p>
         <Button className="mt-3" size="sm" variant="quiet" busy={busy === 'token'} onClick={() => confirm('Gerar uma URL nova? A atual para de funcionar no OBS.') && run('token', async () => setUrl((await api('/api/controller/token', { method: 'POST' })).overlayUrl), 'URL nova pronta. Cole no OBS.')}><RotateCcw size={14} />Gerar URL nova</Button>
       </Card>
     </div>}

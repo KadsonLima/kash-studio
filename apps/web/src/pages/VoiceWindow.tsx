@@ -17,14 +17,14 @@ export default function VoiceWindow() {
   useEffect(() => { if (me) { setVoiceLogin(false); startVoice(); } }, [me]);
   if (loading) return <Spinner />;
   return <main className="flex min-h-dvh flex-col gap-5 p-5">
-    <h1 className="flex items-center gap-2.5"><Mark /><span className="display text-lg">Kash Voz</span></h1>
+    <h1 className="flex items-center gap-2.5"><Mark /><span className="display text-lg">Jamaica Voz</span></h1>
     {!ok ? <p className="text-sm text-mute">Este navegador não reconhece voz. Use o Chrome ou o Edge.</p>
       : !me ? <>
         <p className="text-sm text-mute">Entre uma vez com a conta do seu canal. Depois, esta janela abre já ouvindo.</p>
-        <a href="/api/auth/twitch/login" onClick={() => setVoiceLogin(true)} className="flex h-11 items-center justify-center gap-2 rounded-lg bg-accent font-semibold hover:bg-[#a165ff]"><Twitch size={18} />Entrar com a Twitch</a>
+        <a href="/api/auth/twitch/login" onClick={() => setVoiceLogin(true)} className="flex h-11 items-center justify-center gap-2 rounded-lg bg-twitch font-semibold text-white hover:bg-[#a165ff]"><Twitch size={18} />Entrar com a Twitch</a>
       </> : <>
         <div className="flex items-center gap-3">
-          <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${v.on ? 'bg-accent' : 'border border-line bg-card text-mute'}`}>{v.on ? <Mic size={22} /> : <MicOff size={22} />}</span>
+          <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-full ${v.on ? 'bg-accent text-on-accent' : 'border border-line bg-card text-mute'}`}>{v.on ? <Mic size={22} /> : <MicOff size={22} />}</span>
           <div className="min-w-0"><p className="font-semibold">{v.on ? 'Microfone ligado' : 'Microfone desligado'}</p><p className="truncate text-sm text-mute">Canal {me.displayName}</p></div>
         </div>
         <VoiceStatus />

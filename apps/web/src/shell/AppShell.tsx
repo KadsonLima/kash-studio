@@ -10,7 +10,7 @@ import { TwitchAlert } from './twitchStatus.tsx';
 
 const NAV = [
   { group: null, items: [{ to: '/dashboard', label: 'Painel', icon: LayoutDashboard }] },
-  { group: 'Kash Music', items: [
+  { group: 'Jamaica Music', items: [
     { to: '/music/queue', label: 'Fila e player', icon: ListMusic },
     { to: '/music/editor', label: 'Editor visual', icon: Brush },
     { to: '/music/themes', label: 'Temas', icon: Palette },
@@ -91,7 +91,7 @@ function Shell() {
         </div>
         <div className="ml-auto flex items-center gap-3">
           <button onClick={() => nav('/settings')} className="flex items-center gap-2 text-sm">
-            {me?.avatarUrl ? <img src={me.avatarUrl} alt="" className="h-7 w-7 rounded-full" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-xs font-bold">{me?.displayName[0]?.toUpperCase()}</span>}
+            {me?.avatarUrl ? <img src={me.avatarUrl} alt="" className="h-7 w-7 rounded-full" /> : <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-on-accent text-xs font-bold">{me?.displayName[0]?.toUpperCase()}</span>}
             <span className="hidden sm:inline">{me?.displayName}</span>
           </button>
           <button onClick={logout} className="text-mute hover:text-ink" aria-label="Sair" title="Sair"><LogOut size={18} /></button>

@@ -78,7 +78,7 @@ const README = (w: number, h: number) => `COMO FAZER O SEU CONTROLE
 2. Mantenha o tamanho de todos (${w} x ${h}) e o fundo transparente.
    A peça aparece na live no lugar em que você deixar.
 3. Mantenha os nomes dos arquivos.
-4. Em Kash Studio > Controle > Com a sua arte, envie os PNG de uma vez.
+4. Em Jamaica Studio > Controle > Com a sua arte, envie os PNG de uma vez.
 
 base.png               o corpo do controle, sempre visível
 nome.png               a peça solta (opcional)

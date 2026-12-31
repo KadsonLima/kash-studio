@@ -41,7 +41,7 @@ export function Sel<T extends string | number>({ value, onChange, options, label
 }
 
 export function Check({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <label className="flex cursor-pointer items-center gap-2 text-[13px]"><input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} className="accent-[#9146FF]" />{label}</label>;
+  return <label className="flex cursor-pointer items-center gap-2 text-[13px]"><input type="checkbox" checked={value} onChange={e => onChange(e.target.checked)} className="accent-accent" />{label}</label>;
 }
 
 /** a palette reference ($accent…) or a fixed hex; transparent allowed where it makes sense */

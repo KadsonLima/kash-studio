@@ -1,5 +1,5 @@
--- Kash Studio: teclas na tela.
--- Lê só as teclas da lista abaixo e entrega para o widget de teclas do Kash Studio dentro do OBS.
+-- Jamaica Studio: teclas na tela.
+-- Lê só as teclas da lista abaixo e entrega para o widget de teclas do Jamaica Studio dentro do OBS.
 -- Não grava nada e não envia nada pela internet.
 local obs = obslua
 local ffi = require("ffi")
@@ -69,8 +69,8 @@ local function tick()
 end
 
 function script_description()
-  if not user32 then return "Kash Studio: este script só funciona no Windows." end
-  return "<b>Kash Studio: teclas na tela</b><br>Pronto! Agora adicione a URL da página Teclas em uma fonte Navegador.<br>Lê só as teclas do jogo, não grava e não envia nada pela internet."
+  if not user32 then return "Jamaica Studio: este script só funciona no Windows." end
+  return "<b>Jamaica Studio: teclas na tela</b><br>Pronto! Agora adicione a URL da página Teclas em uma fonte Navegador.<br>Lê só as teclas do jogo, não grava e não envia nada pela internet."
 end
 
 function script_properties()

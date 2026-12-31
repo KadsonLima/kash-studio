@@ -8,11 +8,11 @@ const PRIVACY: [string, string][] = [
   ['Tokens da Twitch', 'Ficam criptografados no servidor e servem só para ler e responder no seu chat. Você pode desconectar a qualquer momento em Integrações; o acesso é revogado na Twitch.'],
   ['Mensagens do chat', 'Lemos as mensagens do seu canal para reconhecer comandos. Mensagens que não são comandos não são guardadas.'],
   ['Serviços de terceiros', 'YouTube (player e busca), Spotify (nome da faixa) e lrclib.net (letras, se você ligar). Cada um segue a própria política de privacidade.'],
-  ['Comandos de voz', 'Só funcionam se você ligar o microfone. Quem transforma a fala em texto é o navegador; o Chrome usa o serviço de voz do Google. O Kash Studio não recebe nem guarda o áudio, só o comando.'],
+  ['Comandos de voz', 'Só funcionam se você ligar o microfone. Quem transforma a fala em texto é o navegador; o Chrome usa o serviço de voz do Google. O Jamaica Studio não recebe nem guarda o áudio, só o comando.'],
   ['Exclusão', 'Em Configurações você apaga sua conta e tudo o que está ligado a ela, de uma vez.'],
 ];
 const TERMS: [string, string][] = [
-  ['Uso permitido', 'O Kash Studio serve para exibir pedidos de música na sua transmissão. Não use para contornar regras da Twitch, do YouTube ou de outros serviços.'],
+  ['Uso permitido', 'O Jamaica Studio serve para exibir pedidos de música na sua transmissão. Não use para contornar regras da Twitch, do YouTube ou de outros serviços.'],
   ['Direitos autorais', 'Você é responsável pelas músicas tocadas na sua live. Toque só o que você tem direito de transmitir.'],
   ['Regras do YouTube', 'A reprodução usa o player oficial do YouTube, que precisa ficar visível. Não esconda o player nem tente tocar só o áudio.'],
   ['Arquivos enviados', 'Envie só imagens que você pode usar. Podemos remover conteúdo ilegal ou ofensivo e bloquear contas que abusem da plataforma.'],
@@ -22,7 +22,7 @@ const TERMS: [string, string][] = [
 export default function Legal({ kind }: { kind: 'privacy' | 'terms' }) {
   const items = kind === 'privacy' ? PRIVACY : TERMS;
   return <div className="mx-auto max-w-2xl px-5 py-10">
-    <Link to="/" className="mb-10 flex items-center gap-2.5"><Mark /><span className="display text-lg">Kash Studio</span></Link>
+    <Link to="/" className="mb-10 flex items-center gap-2.5"><Mark /><span className="display text-lg">Jamaica Studio</span></Link>
     <h1 className="display text-4xl">{kind === 'privacy' ? 'Privacidade' : 'Termos de uso'}</h1>
     <div className="mt-8 space-y-6">{items.map(([t, d]) => <section key={t}><h2 className="font-semibold">{t}</h2><p className="mt-1 leading-relaxed text-mute">{d}</p></section>)}</div>
   </div>;

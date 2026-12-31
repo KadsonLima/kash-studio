@@ -4,14 +4,19 @@
 
 @theme {
   --font-sans: 'Archivo Variable', system-ui, sans-serif;
-  --color-bg: #0D0D12;
-  --color-rail: #13131A;
-  --color-card: #191920;
-  --color-line: #292934;
-  --color-accent: #9146FF;
-  --color-accent-soft: #9146FF26;
-  --color-ink: #F5F5F5;
-  --color-mute: #A1A1AA;
+  --color-bg: #0A110D;
+  --color-rail: #0F1914;
+  --color-card: #14211A;
+  --color-line: #263A2E;
+  /* yellow is for what you press or what is selected, always with dark text on it; green is the ground */
+  --color-accent: #FED100;
+  --color-accent-soft: #009B3A40;
+  --color-on-accent: #0A110D;
+  --color-brand: #009B3A;
+  --color-field: #00642A;
+  --color-twitch: #9146FF;
+  --color-ink: #F4F7F2;
+  --color-mute: #9FB3A6;
   --color-live: #FF4655;
   --color-ok: #3DDC97;
 }
@@ -20,7 +25,7 @@
   html { background: var(--color-bg); color: var(--color-ink); font-family: var(--font-sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
   body { margin: 0; }
   :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-  ::selection { background: var(--color-accent); color: #fff; }
+  ::selection { background: var(--color-accent); color: var(--color-on-accent); }
   input, select, textarea, button { font: inherit; color: inherit; }
 }
 
@@ -29,9 +34,9 @@
 .wide { font-variation-settings: 'wdth' 112; }
 
 .checker {
-  background-color: #1b1b22;
-  background-image: linear-gradient(45deg, #24242c 25%, transparent 25%), linear-gradient(-45deg, #24242c 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, #24242c 75%), linear-gradient(-45deg, transparent 75%, #24242c 75%);
+  background-color: #16201a;
+  background-image: linear-gradient(45deg, #1f2c24 25%, transparent 25%), linear-gradient(-45deg, #1f2c24 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #1f2c24 75%), linear-gradient(-45deg, transparent 75%, #1f2c24 75%);
   background-size: 20px 20px; background-position: 0 0, 0 10px, 10px -10px, -10px 0;
 }
 

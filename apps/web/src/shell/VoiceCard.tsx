@@ -30,14 +30,14 @@ export function VoiceCard() {
   const v = useVoice();
   const ok = voiceSupported();
   return <Card title={<span className="flex items-center gap-2"><Mic size={16} className="text-accent" />Comandos de voz</span>}>
-    {!ok ? <p className="text-sm text-mute">Este navegador não reconhece voz. Abra o Kash Studio no Chrome ou no Edge.</p> : <>
+    {!ok ? <p className="text-sm text-mute">Este navegador não reconhece voz. Abra o Jamaica Studio no Chrome ou no Edge.</p> : <>
       <Button variant={v.on ? 'danger' : 'primary'} className="w-full justify-center" aria-pressed={v.on} onClick={() => (v.on ? stopVoice() : startVoice())}>
         {v.on ? <MicOff size={16} /> : <Mic size={16} />}{v.on ? 'Desligar o microfone' : 'Ligar o microfone'}</Button>
       <Button className="mt-2 w-full justify-center" onClick={openVoiceWindow}><AppWindow size={16} />Abrir em uma janelinha</Button>
       <div className="mt-3"><VoiceStatus /></div>
       <div className="mt-4"><WakeField /></div>
       <ul className="mt-4 space-y-1.5 text-sm">{EXAMPLES.map(([say, does]) => <li key={say} className="flex justify-between gap-3"><span>“{v.wake}, {say}”</span><span className="shrink-0 text-right text-xs leading-5 text-mute">{does}</span></li>)}</ul>
-      <p className="mt-4 text-xs text-mute">Funciona com o jogo na frente, enquanto esta aba ou a janelinha estiver aberta. O script do OBS, em Atalhos, pode abrir a janelinha sozinho. O navegador transforma a fala em texto (o Chrome usa o serviço de voz do Google). O Kash Studio não recebe nem guarda o áudio. Use fone para a música não entrar no microfone.</p>
+      <p className="mt-4 text-xs text-mute">Funciona com o jogo na frente, enquanto esta aba ou a janelinha estiver aberta. O script do OBS, em Atalhos, pode abrir a janelinha sozinho. O navegador transforma a fala em texto (o Chrome usa o serviço de voz do Google). O Jamaica Studio não recebe nem guarda o áudio. Use fone para a música não entrar no microfone.</p>
     </>}
   </Card>;
 }

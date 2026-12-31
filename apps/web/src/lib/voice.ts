@@ -72,7 +72,7 @@ let room: BroadcastChannel | null = null;
 const joinRoom = () => {
   if (room || typeof BroadcastChannel === 'undefined') return room;
   room = new BroadcastChannel('kash.voz');
-  room.onmessage = () => { if (active) stopVoice('A escuta passou para outra janela do Kash Studio.'); };
+  room.onmessage = () => { if (active) stopVoice('A escuta passou para outra janela do Jamaica Studio.'); };
   window.addEventListener('storage', e => { if (e.key === WAKE_KEY) set({ wake: stored() }); });
   return room;
 };

@@ -32,7 +32,7 @@ export default function Permissions() {
               const owner = role === 'broadcaster';
               const on = owner || draft.permissions[p].includes(role);
               return <td key={role} className="px-2 text-center">
-                <input type="checkbox" className="accent-[#9146FF]" disabled={owner} checked={on} aria-label={`${PERMISSION_LABEL[p]}: ${ROLE_LABEL[role]}`}
+                <input type="checkbox" className="accent-accent" disabled={owner} checked={on} aria-label={`${PERMISSION_LABEL[p]}: ${ROLE_LABEL[role]}`}
                   title={owner ? 'O dono do canal sempre pode' : undefined}
                   onChange={e => update(s => { s.permissions[p] = e.target.checked ? [...s.permissions[p], role] : s.permissions[p].filter(x => x !== role); })} />
               </td>;

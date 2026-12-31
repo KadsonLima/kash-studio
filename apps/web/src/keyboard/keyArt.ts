@@ -41,7 +41,7 @@ JEITO FÁCIL: UM DESENHO PARA TODAS
 1. Edite tecla.png no Photoshop, Photopea ou outro editor. O fundo é transparente.
 2. Se quiser, edite também tecla-apertado.png, que aparece ao apertar.
    Sem ele, a sua tecla clareia sozinha.
-3. Em Kash Studio > Teclas > Com o seu desenho, envie o arquivo.
+3. Em Jamaica Studio > Teclas > Com o seu desenho, envie o arquivo.
 A letra entra por cima, na cor que você escolher na página.
 Nas teclas largas, só o meio do desenho estica.
 

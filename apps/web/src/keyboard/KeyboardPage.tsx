@@ -97,8 +97,8 @@ export default function KeyboardPage() {
         <Card title="Opções">
           <Toggle checked={c.glow} onChange={v => set({ glow: v })} label="Brilho ao apertar" />
           <div className="mt-3 grid gap-4 sm:grid-cols-2">
-            <Field label={`Fundo da tecla: ${Math.round(c.keyOpacity * 100)}%`}><input type="range" className="w-full accent-[#9146FF]" min={0} max={1} step={0.05} value={c.keyOpacity} onChange={e => set({ keyOpacity: Number(e.target.value) })} /></Field>
-            <Field label={`Cantos arredondados: ${Math.round(c.radius * 200)}%`}><input type="range" className="w-full accent-[#9146FF]" min={0} max={0.5} step={0.02} value={c.radius} onChange={e => set({ radius: Number(e.target.value) })} /></Field>
+            <Field label={`Fundo da tecla: ${Math.round(c.keyOpacity * 100)}%`}><input type="range" className="w-full accent-accent" min={0} max={1} step={0.05} value={c.keyOpacity} onChange={e => set({ keyOpacity: Number(e.target.value) })} /></Field>
+            <Field label={`Cantos arredondados: ${Math.round(c.radius * 200)}%`}><input type="range" className="w-full accent-accent" min={0} max={0.5} step={0.02} value={c.radius} onChange={e => set({ radius: Number(e.target.value) })} /></Field>
             <Field label="Esconder quando parado"><Select value={c.hideAfterSec} onChange={e => set({ hideAfterSec: Number(e.target.value) })}>{HIDE.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
           </div>
         </Card>

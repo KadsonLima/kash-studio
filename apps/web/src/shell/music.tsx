@@ -54,7 +54,7 @@ export function ShortcutsCard() {
     <ol className="list-decimal space-y-2 pl-5 text-sm text-mute [&_b]:text-ink">
       <li><a href="/kash-atalhos.lua" download className="font-medium text-ink underline"><Download size={14} className="mr-1 inline" aria-hidden="true" />Baixe o script</a> e guarde em uma pasta que você não vai apagar.</li>
       <li>No OBS, abra <b>Ferramentas → Scripts</b>, clique em <b>+</b> e escolha o arquivo.</li>
-      <li>Abra <b>Configurações → Teclas de atalho</b>, procure por <b>Kash</b> e escolha as teclas.</li>
+      <li>Abra <b>Configurações → Teclas de atalho</b>, procure por <b>Jamaica</b> e escolha as teclas.</li>
       <li>Clique com o botão direito no widget de música, abra <b>Propriedades</b> e use <b>Atualizar cache da página atual</b>.</li>
     </ol>
     <h3 className="mt-5 mb-2 text-sm font-semibold">Voz junto com o OBS</h3>
@@ -111,7 +111,7 @@ export function NowPlaying({ block: shared }: { block?: Block }) {
             <a href={`https://youtu.be/${cur.videoId}`} target="_blank" rel="noreferrer" className="ml-2 inline-flex items-center gap-1 hover:text-ink"><Youtube size={14} />abrir</a></>
             : 'Os pedidos do chat aparecem aqui.'}
         </p>
-        {cur && state.votes.count > 0 && <p className="mt-1 text-sm text-[#c3a1ff]">{state.votes.count}/{state.votes.needed} votos para pular</p>}
+        {cur && state.votes.count > 0 && <p className="mt-1 text-sm text-accent">{state.votes.count}/{state.votes.needed} votos para pular</p>}
         <div className="mt-auto pt-4">
           <div className="h-1.5 overflow-hidden rounded-full bg-line"><div className="h-full rounded-full bg-accent transition-[width] duration-500" style={{ width: `${pct}%` }} /></div>
           <div className="mt-1.5 flex justify-between text-xs text-mute"><span>{cur && progress.duration ? mmss(progress.position) : '--:--'}</span><span>{cur && progress.duration ? mmss(progress.duration) : '--:--'}</span></div>
@@ -130,7 +130,7 @@ export function NowPlaying({ block: shared }: { block?: Block }) {
       <Button size="sm" variant="danger" onClick={() => cur && block.set({ videoId: cur.videoId, title: cur.title }, true)} disabled={!cur || block.busy} title="Pula agora e não deixa pedir de novo"><Ban size={15} />Bloquear</Button>
       <div className="ml-2 flex min-w-40 flex-1 items-center gap-2 sm:max-w-60">
         <button onClick={() => control('volume', volume ? 0 : 50)} className="text-mute hover:text-ink" aria-label={volume ? 'Silenciar' : 'Ativar som'}>{volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>
-        <input type="range" min={0} max={100} value={volume} aria-label="Volume" className="w-full accent-[#9146FF]"
+        <input type="range" min={0} max={100} value={volume} aria-label="Volume" className="w-full accent-accent"
           onChange={e => setVol(+e.target.value)} onPointerUp={() => { if (vol !== null) void control('volume', vol).then(() => setVol(null)); }} onKeyUp={() => { if (vol !== null) void control('volume', vol).then(() => setVol(null)); }} />
         <span className="w-8 text-right text-xs text-mute">{volume}</span>
       </div>

@@ -15,7 +15,7 @@ export default function Settings() {
     <div className="grid gap-6 lg:grid-cols-2">
       <Card title="Conta">
         <div className="flex items-center gap-3">
-          {me?.avatarUrl ? <img src={me.avatarUrl} alt="" className="h-12 w-12 rounded-full" /> : <span className="grid h-12 w-12 place-items-center rounded-full bg-accent text-lg font-bold">{me?.displayName[0]}</span>}
+          {me?.avatarUrl ? <img src={me.avatarUrl} alt="" className="h-12 w-12 rounded-full" /> : <span className="grid h-12 w-12 place-items-center rounded-full bg-accent text-on-accent text-lg font-bold">{me?.displayName[0]}</span>}
           <div><p className="font-semibold">{me?.displayName}</p><p className="text-sm text-mute">twitch.tv/{me?.login}</p></div>
           <span className="ml-auto"><Pill tone="accent">Plano {me?.plan === 'premium' ? 'Premium' : 'Gratuito'}</Pill></span>
         </div>

@@ -22,4 +22,4 @@ Login Twitch, chat via EventSub, fila e controles, widget com token, editor visu
 ## Fase 3 — Crescer
 - Planos pagos e diferenças por plano.
 - S3 + CDN para arquivos; várias instâncias da API (estado em Redis ou canal fixo por instância).
-- Pontos do canal como pedido; outros módulos do Kash Studio (alertas, metas) reaproveitando login, editor e renderizador.
+- Pontos do canal como pedido; outros módulos do Jamaica Studio (alertas, metas) reaproveitando login, editor e renderizador.

@@ -200,8 +200,8 @@ export default function OverlayPage() {
     return () => window.removeEventListener('kashMusic', on);
   }, []);
 
-  if (status === 'revoked') return <Msg>Este link do widget foi trocado. Copie a nova URL no painel do Kash Studio.</Msg>;
-  if (!design || !state) return status === 'connecting' ? <Msg>Conectando ao Kash Studio…</Msg> : null;
+  if (status === 'revoked') return <Msg>Este link do widget foi trocado. Copie a nova URL no painel do Jamaica Studio.</Msg>;
+  if (!design || !state) return status === 'connecting' ? <Msg>Conectando ao Jamaica Studio…</Msg> : null;
 
   const playerHost = role === 'player'
     ? <div style={{ position: 'relative', width: '100%', height: '100%' }}>

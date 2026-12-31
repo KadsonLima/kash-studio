@@ -23,7 +23,7 @@ export default function ControllerOverlay() {
     return () => { clearTimeout(timer); unwatch(); };
   }, [ready, index, deadzone, hideAfterSec]);
 
-  if (revoked) return <p style={REVOKED_STYLE}>Este link não vale mais. Copie o novo no Kash Studio.</p>;
+  if (revoked) return <p style={REVOKED_STYLE}>Este link não vale mais. Copie o novo no Jamaica Studio.</p>;
   if (!config) return null;
   const { width, height } = controllerCanvas(config);
   return <div style={{ width: '100vw', maxWidth: `calc(100vh * ${width / height})`, opacity: hidden ? 0 : 1, transition: 'opacity .5s' }}><ControllerView config={config} pad={pad} /></div>;

@@ -1,6 +1,6 @@
-# Kash Studio
+# Jamaica Studio
 
-Plataforma para streamers da Twitch. O primeiro módulo, **Kash Music**, transforma os três widgets HTML de pedidos de música (em `legacy/`) num serviço multiusuário: login com a Twitch, fila controlada pelo chat, editor visual do widget e uma URL única para o OBS.
+Plataforma para streamers da Twitch. O primeiro módulo, **Jamaica Music**, transforma os três widgets HTML de pedidos de música (em `legacy/`) num serviço multiusuário: login com a Twitch, fila controlada pelo chat, editor visual do widget e uma URL única para o OBS.
 
 ## O que funciona hoje
 

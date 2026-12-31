@@ -22,7 +22,7 @@ export default function Integrations() {
   return <>
     <PageHeader title="Integrações" sub="O que está ligado ao seu canal. Senhas e tokens ficam só no servidor, criptografados." />
     <div className="grid gap-6 lg:grid-cols-2">
-      <Card title={<span className="flex items-center gap-2"><Twitch size={18} className="text-accent" />Chat da Twitch</span>} action={tw.chatEnabled && <Pill tone={tone}>{label}</Pill>}>
+      <Card title={<span className="flex items-center gap-2"><Twitch size={18} className="text-twitch" />Chat da Twitch</span>} action={tw.chatEnabled && <Pill tone={tone}>{label}</Pill>}>
         {!tw.configured ? <p className="text-sm text-mute">O login com a Twitch ainda não foi configurado neste servidor (TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET). Até lá, use o simulador de chat na página da fila.</p>
           : !tw.linked ? <><p className="mb-3 text-sm text-mute">Entre com a Twitch para autorizar a leitura e o envio de mensagens no seu chat.</p><a href="/api/auth/twitch/login"><Button variant="primary"><Twitch size={16} />Conectar com a Twitch</Button></a></>
           : <>
@@ -41,7 +41,7 @@ export default function Integrations() {
         {!i.youtube.searchByName && <p className="mt-3 text-xs text-mute">Busca e playlists usam a API oficial do YouTube e precisam de YOUTUBE_API_KEY no servidor. Sem ela, os espectadores pedem por link.</p>}
       </Card>
       <Card title={<span className="flex items-center gap-2"><Music size={18} className="text-ok" />Spotify</span>}>
-        <p className="text-sm text-mute">O Spotify não deixa tocar fora do app dele. Quando alguém manda um link de faixa, o Kash pega o nome da música e toca a versão do YouTube. Playlists e álbuns do Spotify não são aceitos.</p>
+        <p className="text-sm text-mute">O Spotify não deixa tocar fora do app dele. Quando alguém manda um link de faixa, o Jamaica Studio pega o nome da música e toca a versão do YouTube. Playlists e álbuns do Spotify não são aceitos.</p>
       </Card>
       <Card title={<span className="flex items-center gap-2"><MonitorPlay size={18} />OBS</span>}>
         <p className="text-sm text-mute">O widget é uma fonte de navegador comum. Não precisa de plugin nem da senha do WebSocket do OBS. <Link className="text-ink underline" to="/music/setup">Ver o passo a passo</Link>.</p>

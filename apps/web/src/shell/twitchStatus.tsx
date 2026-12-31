@@ -18,10 +18,10 @@ function explain(s: ChatStatus, admin: boolean): { cause: string; fix: ReactNode
   switch (s) {
     case 'error:config': return { cause: 'A Twitch recusou a chave deste servidor.', fix: admin
       ? <>Confira <code>TWITCH_CLIENT_ID</code> e <code>TWITCH_CLIENT_SECRET</code> no servidor e reinicie a API. Gerar uma chave nova na Twitch invalida a anterior em todos os sites que usam o mesmo aplicativo.</>
-      : 'Só o administrador do Kash Studio pode corrigir. Avise que a chave da Twitch foi recusada.' };
+      : 'Só o administrador do Jamaica Studio pode corrigir. Avise que a chave da Twitch foi recusada.' };
     case 'error:token': return { cause: 'Seu login com a Twitch não vale mais.', fix: 'Entre de novo para voltar a receber os pedidos.', login: true };
-    case 'error:permission': return { cause: 'A Twitch não deixou o Kash ler o seu chat.', fix: 'Entre de novo e aceite as permissões de chat.', login: true };
-    case 'error:revoked': return { cause: 'O acesso do Kash foi removido na sua conta da Twitch.', fix: 'Entre de novo para autorizar.', login: true };
+    case 'error:permission': return { cause: 'A Twitch não deixou o Jamaica Studio ler o seu chat.', fix: 'Entre de novo e aceite as permissões de chat.', login: true };
+    case 'error:revoked': return { cause: 'O acesso do Jamaica Studio foi removido na sua conta da Twitch.', fix: 'Entre de novo para autorizar.', login: true };
     case 'error:subscribe': return { cause: 'Não estamos conseguindo conectar à Twitch.', fix: <>Continuamos tentando sozinhos. Se demorar, veja se a Twitch está fora do ar em <a className="underline" href="https://status.twitch.com" target="_blank" rel="noreferrer">status.twitch.com</a>.</> };
     default: return null;
   }

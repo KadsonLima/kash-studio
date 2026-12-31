@@ -1,18 +1,18 @@
--- Kash Studio: atalhos da música e janela de voz.
--- Cria atalhos no OBS e avisa o widget de música do Kash Studio que está aberto nele.
+-- Jamaica Studio: atalhos da música e janela de voz.
+-- Cria atalhos no OBS e avisa o widget de música do Jamaica Studio que está aberto nele.
 -- Se você marcar a opção, abre junto com o OBS uma janela pequena do Chrome que ouve os comandos de voz.
 -- Não lê outras teclas, não usa o microfone (quem usa é a janela) e não grava nada.
 local obs = obslua
 local ffi = require("ffi")
 
 local ACTIONS = {
-  { "skip", "Kash: pular música" },
-  { "back", "Kash: voltar música" },
-  { "rewind", "Kash: retroceder 10 segundos" },
-  { "forward", "Kash: avançar 10 segundos" },
-  { "toggle", "Kash: pausar e continuar" },
-  { "volumeUp", "Kash: aumentar volume" },
-  { "volumeDown", "Kash: diminuir volume" },
+  { "skip", "Jamaica: pular música" },
+  { "back", "Jamaica: voltar música" },
+  { "rewind", "Jamaica: retroceder 10 segundos" },
+  { "forward", "Jamaica: avançar 10 segundos" },
+  { "toggle", "Jamaica: pausar e continuar" },
+  { "volumeUp", "Jamaica: aumentar volume" },
+  { "volumeDown", "Jamaica: diminuir volume" },
 }
 local ids, presses = {}, 0
 math.randomseed(os.time())
@@ -41,7 +41,7 @@ local function send(action)
 end
 
 -- Janela de voz ---------------------------------------------------------------
-local VOICE_URL, VOICE_TITLE = "https://jamaicarp.com/voz", "Kash Voz"
+local VOICE_URL, VOICE_TITLES = "https://jamaicarp.com/voz", { "Jamaica Voz", "Kash Voz" }  -- o segundo é o nome antigo
 local with_obs, user32, shell32 = false, nil, nil
 if ffi.os == "Windows" then
   ffi.cdef[[
@@ -62,7 +62,8 @@ local function voice_window()
   while window ~= nil do
     if user32.IsWindowVisible(window) ~= 0 and user32.GetClassNameA(window, text, 512) > 0 and ffi.string(text):find("Chrome_WidgetWin", 1, true) == 1 then
       local n = user32.GetWindowTextA(window, text, 512)
-      if n > 0 and ffi.string(text, n):sub(-#VOICE_TITLE) == VOICE_TITLE then return window end
+      local title = n > 0 and ffi.string(text, n) or ""
+      for _, name in ipairs(VOICE_TITLES) do if title:sub(-#name) == name then return window end end
     end
     window = user32.GetWindow(window, 2)
   end
@@ -74,7 +75,7 @@ local function open_voice()
     local r = shell32.ShellExecuteA(nil, "open", browser, "--app=" .. VOICE_URL .. " --window-size=420,460", nil, 4)
     if tonumber(ffi.cast("intptr_t", r)) > 32 then return end
   end
-  obs.script_log(obs.LOG_WARNING, "Kash: não encontrei o Chrome nem o Edge para abrir a janela de voz.")
+  obs.script_log(obs.LOG_WARNING, "Jamaica: não encontrei o Chrome nem o Edge para abrir a janela de voz.")
 end
 
 local function on_event(event)
@@ -102,7 +103,7 @@ function script_update(settings)
 end
 
 function script_description()
-  return "<b>Kash Studio: atalhos e voz</b><br>Atalhos: abra Configurações, Teclas de atalho, procure por Kash e escolha as teclas.<br>Voz: marque a opção abaixo. A janela que abre ouve o microfone até você fechar."
+  return "<b>Jamaica Studio: atalhos e voz</b><br>Atalhos: abra Configurações, Teclas de atalho, procure por Jamaica e escolha as teclas.<br>Voz: marque a opção abaixo. A janela que abre ouve o microfone até você fechar."
 end
 
 function script_load(settings)

@@ -21,11 +21,11 @@ export default function Login() {
 
   return <div className="grid min-h-dvh place-items-center px-5">
     <div className="w-full max-w-sm">
-      <Link to="/" className="mb-10 flex items-center gap-2.5"><Mark /><span className="display text-lg">Kash Studio</span></Link>
+      <Link to="/" className="mb-10 flex items-center gap-2.5"><Mark /><span className="display text-lg">Jamaica Studio</span></Link>
       <h1 className="display text-4xl">Entrar</h1>
-      <p className="mt-3 text-mute">Use a conta da Twitch do seu canal. O Kash pede permissão para ler e responder no seu chat, nada além disso.</p>
+      <p className="mt-3 text-mute">Use a conta da Twitch do seu canal. O Jamaica Studio pede permissão para ler e responder no seu chat, nada além disso.</p>
       {err && <p role="alert" className="mt-4 rounded-lg border border-live/30 bg-live/10 px-3 py-2 text-sm">{err}</p>}
-      {cfg?.twitch ? <a href="/api/auth/twitch/login" className="mt-8 flex h-12 items-center justify-center gap-2 rounded-lg bg-accent font-semibold hover:bg-[#a165ff]"><Twitch size={18} />Entrar com a Twitch</a>
+      {cfg?.twitch ? <a href="/api/auth/twitch/login" className="mt-8 flex h-12 items-center justify-center gap-2 rounded-lg bg-twitch font-semibold text-white hover:bg-[#a165ff]"><Twitch size={18} />Entrar com a Twitch</a>
         : cfg && <p className="mt-8 rounded-lg border border-line bg-card p-3 text-sm text-mute">O login com a Twitch ainda não está configurado neste servidor.</p>}
       {cfg?.devLogin && <form className="mt-8 border-t border-line pt-6" onSubmit={e => { e.preventDefault(); void run('dev', async () => { await api('/api/auth/dev-login', { body: { login: dev } }); await refresh(); }); }}>
         <p className="mb-2 text-sm font-medium">Login de desenvolvimento</p>

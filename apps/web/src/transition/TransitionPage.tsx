@@ -23,7 +23,7 @@ const sec = (ms: number) => `${(ms / 1000).toFixed(2).replace(/0$/, '').replace(
 const Options = <K extends string>({ label, value, options, onChange }: { label: string; value: K; options: Record<K, string>; onChange: (v: K) => void }) =>
   <Field label={label}><Select value={value} onChange={e => onChange(e.target.value as K)}>{Object.entries<string>(options).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>;
 const Slider = ({ label, value, min, max, step = 1, onChange }: { label: string; value: number; min: number; max: number; step?: number; onChange: (v: number) => void }) =>
-  <Field label={label}><input type="range" className="w-full accent-[#9146FF]" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} /></Field>;
+  <Field label={label}><input type="range" className="w-full accent-accent" min={min} max={max} step={step} value={value} onChange={e => onChange(Number(e.target.value))} /></Field>;
 const Color = ({ label, value, onChange, children }: { label: string; value: string; onChange: (v: string) => void; children?: ReactNode }) =>
   <span className="flex items-center gap-1"><label className="flex items-center gap-2 text-[13px] text-mute"><input type="color" value={value} onChange={e => onChange(e.target.value.toUpperCase())} className="h-8 w-8 shrink-0 cursor-pointer rounded-md border border-line bg-bg p-0.5" />{label}</label>{children}</span>;
 

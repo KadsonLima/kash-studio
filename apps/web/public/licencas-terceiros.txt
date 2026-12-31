@@ -1,9 +1,9 @@
-Licenças de terceiros usadas no Kash Studio
+Licenças de terceiros usadas no Jamaica Studio
 
 Desenhos de controle Xbox One, DualShock 4 e DualSense
 Origem: https://github.com/e7d/gamepad-viewer (commit 563552931253a2e558cf6fd5fc7fd254eefd9b2f)
 O autor informa que as artes foram refeitas a partir das criadas por mrmcpowned para https://gamepadviewer.com
-Xbox, PlayStation, DualShock e DualSense são marcas de seus donos, sem ligação com o Kash Studio.
+Xbox, PlayStation, DualShock e DualSense são marcas de seus donos, sem ligação com o Jamaica Studio.
 
 MIT License
 

@@ -3,8 +3,8 @@ import { CheckCircle2, AlertTriangle, Loader2 } from 'lucide-react';
 
 type Variant = 'primary' | 'ghost' | 'danger' | 'quiet';
 const V: Record<Variant, string> = {
-  primary: 'bg-accent text-white hover:bg-[#a165ff] disabled:opacity-50',
-  ghost: 'border border-line bg-card hover:border-[#3a3a48] hover:bg-[#1f1f28] disabled:opacity-50',
+  primary: 'bg-accent font-semibold text-on-accent hover:bg-[#ffdf4d] disabled:opacity-50',
+  ghost: 'border border-line bg-card hover:border-[#3b5747] hover:bg-[#1a2b22] disabled:opacity-50',
   danger: 'border border-live/40 text-live hover:bg-live/10 disabled:opacity-50',
   quiet: 'text-mute hover:text-ink hover:bg-white/5 disabled:opacity-40',
 };
@@ -42,14 +42,14 @@ export function Toggle({ checked, onChange, label, hint, disabled }: { checked: 
   return <label className={`flex items-start justify-between gap-4 py-2 ${disabled ? 'opacity-50' : 'cursor-pointer'}`}>
     <span><span className="block text-sm">{label}</span>{hint && <span className="block text-xs text-mute">{hint}</span>}</span>
     <button type="button" role="switch" aria-checked={checked} disabled={disabled} onClick={() => onChange(!checked)}
-      className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-accent' : 'bg-line'}`}>
+      className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-brand' : 'bg-line'}`}>
       <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`} />
     </button>
   </label>;
 }
 
 export const Pill = ({ tone = 'mute', children }: { tone?: 'ok' | 'live' | 'mute' | 'accent'; children: ReactNode }) => {
-  const t = { ok: 'bg-ok/12 text-ok', live: 'bg-live/12 text-live', mute: 'bg-white/6 text-mute', accent: 'bg-accent-soft text-[#c3a1ff]' }[tone];
+  const t = { ok: 'bg-ok/12 text-ok', live: 'bg-live/12 text-live', mute: 'bg-white/6 text-mute', accent: 'bg-accent-soft text-accent' }[tone];
   return <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${t}`}>{children}</span>;
 };
 

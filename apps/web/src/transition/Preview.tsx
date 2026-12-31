@@ -62,7 +62,7 @@ export function Preview({ t, pics, sound }: { t: Transition; pics: Pictures; sou
     </div></div>
     <div className="flex items-center gap-3 border-t border-line px-4 py-3">
       <Button size="icon" onClick={() => setPlaying(p => !p)} aria-label={playing ? 'Pausar' : 'Tocar'}>{playing ? <Pause size={16} /> : <Play size={16} />}</Button>
-      <input ref={bar} type="range" min={0} max={t.durationMs} step={1} defaultValue={0} aria-label="Momento da transição" className="min-w-0 flex-1 accent-[#9146FF]" onChange={e => { setPlaying(false); ms.current = Number(e.target.value); show.current(); }} />
+      <input ref={bar} type="range" min={0} max={t.durationMs} step={1} defaultValue={0} aria-label="Momento da transição" className="min-w-0 flex-1 accent-accent" onChange={e => { setPlaying(false); ms.current = Number(e.target.value); show.current(); }} />
       <span ref={clock} className="w-14 text-right text-xs text-mute">0.00 s</span>
       <Button size="icon" disabled={!sound} aria-pressed={loud} aria-label={loud ? 'Desligar o som da prévia' : 'Ligar o som da prévia'} title={sound ? 'Som da prévia' : 'Esta transição não tem som'}
         onClick={() => { audio.current ??= new AudioContext(); void audio.current.resume(); live.current.loud = !loud; setLoud(!loud); if (loud) hush(); else { flip.current = !flip.current && ms.current >= cutMs(t); ms.current = 0; startSound(); setPlaying(true); } }}>{loud && sound ? <Volume2 size={16} /> : <VolumeX size={16} />}</Button>

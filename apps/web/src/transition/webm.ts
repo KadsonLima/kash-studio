@@ -30,7 +30,7 @@ export function writeWebm({ width, height, fps, durationMs, video, audio }: Movi
       last = ms;
     }
   }
-  const info = el(0x1549a966, el(0x2ad7b1, 1_000_000), el(0x4489, float(durationMs)), el(0x4d80, 'Kash Studio'), el(0x5741, 'Kash Studio'));
+  const info = el(0x1549a966, el(0x2ad7b1, 1_000_000), el(0x4489, float(durationMs)), el(0x4d80, 'Jamaica Studio'), el(0x5741, 'Jamaica Studio'));
   const track = el(0x1654ae6b, ...tracks), body = clusters.map(c => el(0x1f43b675, el(0xe7, c.at), ...c.blocks));
   // index of the key frames, so players can jump and loop; its own size depends on nothing before it
   let at = info.length + track.length;

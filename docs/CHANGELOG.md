@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.13.0
+- O Kash Studio agora se chama Jamaica Studio, com logo, ícone e cores novas (verde, amarelo e preto). Os temas dos widgets não mudaram. Links, teclas e configurações salvas continuam valendo.
+
 ## 0.12.1
 - Comandos de voz: a palavra de chamada também pode ser trocada na janelinha. "Cloud", "Claude", "Cláudio" e "Cláudia" valem como a mesma palavra, porque o navegador escreve de um jeito ou de outro.
 
