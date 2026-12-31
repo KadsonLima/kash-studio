@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.0
+- Página inicial: vídeo de apresentação no começo, ao lado do título. Só baixa quando a pessoa aperta o play. As telas são do site, com chat, músicas e jogo fictícios.
+
 ## 0.16.1
 - Prévia do link no Discord, WhatsApp e X: título, lista do que dá para fazer, imagem e cor da marca. Ainda não conferida no Discord real.
 

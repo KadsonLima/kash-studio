@@ -1,13 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Play } from 'lucide-react';
 import { Twitch } from '../shell/brand.tsx';
 import { PRESENTATIONS, PRESENTATION_IDS, THEMES, THEME_IDS, buildPreset, type Notice, type PublicState, type ThemeId } from '@kash/contracts';
 import { useSession } from '../lib/session.tsx';
 import { Mark } from '../shell/Logo.tsx';
 import { WidgetPreview } from '../shell/music.tsx';
 import { SAMPLE_TRACKS, sampleState } from '../widget/sample.ts';
+import tour from '../assets/tour.mp4';
+import tourPoster from '../assets/tour.jpg';
 
-// Scripted, fictional chat. Nothing connects to Twitch or plays audio on this page.
+// Scripted, fictional chat. Nothing here connects to Twitch or plays audio.
 const SCRIPT: { user: string; color: string; text: string; apply: (s: PublicState) => [PublicState, string] }[] = [
   { user: 'LunaFPS', color: '#ff7ab6', text: '!musica despacito', apply: s => [{ ...s, current: SAMPLE_TRACKS[0], queue: [], playId: s.playId + 1, votes: { count: 0, needed: 3 } }, '🎵 @LunaFPS adicionou: Despacito'] },
   { user: 'TiagoCraft', color: '#6ec1ff', text: '!musica https://youtu.be/fJ9rUzIMcZQ', apply: s => [{ ...s, queue: [...s.queue, SAMPLE_TRACKS[1]] }, '🎵 @TiagoCraft adicionou: Bohemian Rhapsody'] },
@@ -46,6 +49,19 @@ const Saltire = () => <svg viewBox="0 0 400 400" aria-hidden="true" className="a
   <path d="M-30 0 170 200-30 400H60L200 260 340 400H430L230 200 430 0H340L200 140 60 0Z" fill="#FED100" />
 </svg>;
 
+/** nothing is downloaded until play is pressed: only the poster loads with the page */
+function Tour() {
+  const video = useRef<HTMLVideoElement>(null), [started, setStarted] = useState(false);
+  return <figure className="min-w-0 overflow-hidden rounded-xl border border-line bg-bg shadow-2xl">
+    <div className="relative">
+      <video ref={video} controls={started} playsInline preload="none" poster={tourPoster} src={tour} width={1920} height={1080} aria-label="Vídeo: conheça o Jamaica Studio" onPlay={() => setStarted(true)} className="block aspect-video h-auto w-full" />
+      {!started && <button onClick={() => { setStarted(true); void video.current?.play().catch(() => {}); video.current?.focus(); }} aria-label="Assistir ao vídeo do Jamaica Studio" className="group absolute inset-0 grid cursor-pointer place-items-center bg-black/25 hover:bg-black/10">
+        <span className="grid h-18 w-18 place-items-center rounded-full bg-accent text-on-accent shadow-xl transition-transform group-hover:scale-110"><Play size={32} fill="currentColor" className="ml-1" aria-hidden="true" /></span></button>}
+    </div>
+    <figcaption className="px-4 py-3 text-sm text-ink/90"><b className="text-ink">Conheça tudo em 5 minutos.</b> Narrado e com legendas.</figcaption>
+  </figure>;
+}
+
 export default function Landing() {
   const { me } = useSession();
   const demo = useDemo();
@@ -65,10 +81,13 @@ export default function Landing() {
 
     <div className="relative overflow-hidden bg-field">
     <Saltire />
-    <div className="relative mx-auto max-w-6xl px-5 pt-10 pb-16 lg:pt-16 lg:pb-24">
-      <h1 className="display max-w-4xl text-[44px] sm:text-6xl lg:text-[76px]">O chat pede.<br />A live toca.</h1>
+    <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-5 pt-10 pb-16 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:pt-16 lg:pb-20">
+      <div>
+      <h1 className="display text-[44px] sm:text-6xl lg:text-[54px]">O chat pede.<br />A live toca.</h1>
       <p className="mt-6 max-w-lg text-lg text-ink/90">Jamaica Music é a fila de músicas da sua live na Twitch: o espectador manda <b className="text-ink">!musica</b> com o nome ou o link, e o widget no OBS toca, mostra quem pediu e deixa o chat votar para pular.</p>
       <div className="mt-8 flex flex-wrap items-center gap-4">{cta}<span className="max-w-60 text-sm text-ink/90">Grátis. Sem instalar nada além de uma fonte no OBS.</span></div>
+      </div>
+      <Tour />
     </div>
     </div>
 
@@ -87,7 +106,7 @@ export default function Landing() {
           </div>
         </div>
       </div>
-      <p className="mt-3 text-xs text-mute">Demonstração com dados fictícios. Nenhum áudio é tocado nesta página.</p>
+      <p className="mt-3 text-xs text-mute">Demonstração com dados fictícios. Esta demonstração não toca áudio.</p>
     </section>
 
     <section id="como" className="border-t border-line bg-rail/50">
