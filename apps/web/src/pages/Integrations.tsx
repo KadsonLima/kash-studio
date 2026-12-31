@@ -24,7 +24,7 @@ export default function Integrations() {
     <div className="grid gap-6 lg:grid-cols-2">
       <Card title={<span className="flex items-center gap-2"><Twitch size={18} className="text-twitch" />Chat da Twitch</span>} action={tw.chatEnabled && <Pill tone={tone}>{label}</Pill>}>
         {!tw.configured ? <p className="text-sm text-mute">O login com a Twitch ainda não foi configurado neste servidor (TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET). Até lá, use o simulador de chat na página da fila.</p>
-          : !tw.linked ? <><p className="mb-3 text-sm text-mute">Entre com a Twitch para autorizar a leitura e o envio de mensagens no seu chat.</p><a href="/api/auth/twitch/login"><Button variant="primary"><Twitch size={16} />Conectar com a Twitch</Button></a></>
+          : !tw.linked ? <><p className="mb-3 text-sm text-mute">Entre com a Twitch para autorizar a leitura e o envio de mensagens no seu chat. Os dois já começam ligados.</p><a href="/api/auth/twitch/login"><Button variant="primary"><Twitch size={16} />Conectar com a Twitch</Button></a></>
           : <>
             <Toggle label="Ouvir comandos do chat" hint="Recebe as mensagens do seu canal pelo EventSub oficial da Twitch." checked={tw.chatEnabled} disabled={busy === 'chat'} onChange={v => setChat({ chatEnabled: v })} />
             <Toggle label="Responder no chat" hint="As respostas saem pela sua conta. Escolha por comando em Comandos." checked={tw.chatReplies} disabled={busy === 'chat' || !tw.chatEnabled} onChange={v => setChat({ chatReplies: v })} />

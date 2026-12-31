@@ -60,8 +60,10 @@ export function registerAuth(app: FastifyInstance, ctx: AppCtx) {
       const user = await upsertUser(me.id, me.login, me.display_name, me.profile_image_url || null);
       if (user.blocked) return reply.redirect('/login?erro=bloqueado');
       const data = { accessTokenEnc: encrypt(t.accessToken, env.ENCRYPTION_KEY), refreshTokenEnc: encrypt(t.refreshToken, env.ENCRYPTION_KEY), expiresAt: t.expiresAt, scopes: t.scopes };
-      const tw = await db.twitchAccount.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data }, update: data });
-      if (tw.chatEnabled) void runtimes.get(user.id).then(r => r.restartChat()).catch(e => req.log.warn({ err: String(e) }, 'chat restart failed'));
+      // a new connection starts with the chat working; logging in again keeps what the streamer chose
+      const chat = { chatEnabled: t.scopes.includes('user:read:chat'), chatReplies: t.scopes.includes('user:write:chat') };
+      const tw = await db.twitchAccount.upsert({ where: { userId: user.id }, create: { userId: user.id, ...data, ...chat }, update: data });
+      if (tw.chatEnabled) void runtimes.get(user.id).then(r => { r.chatReplies = tw.chatReplies; r.restartChat(); }).catch(e => req.log.warn({ err: String(e) }, 'chat restart failed'));
       await startSession(reply, req, user.id);
       return reply.redirect('/dashboard');
     } catch (e) {

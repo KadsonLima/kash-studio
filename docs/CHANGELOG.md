@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.19.0
+- Quem conecta a Twitch pela primeira vez já começa com os comandos do chat e as respostas ligados. Quem já tinha conta continua como estava. Dá para desligar em Integrações.
+
 ## 0.18.0
 - Teclas: "Uma imagem em cada tecla". Clique na tecla, escolha qualquer foto ou splash art e arraste para enquadrar. Sem Photoshop e sem nome de arquivo certo.
 - Nas teclas com imagem dá para ajustar brilho, cor de cada tecla, movimento, zoom, velocidade, borda, sombra e letra, ou partir de um dos quatro estilos prontos.

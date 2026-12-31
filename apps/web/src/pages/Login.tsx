@@ -23,7 +23,7 @@ export default function Login() {
     <div className="w-full max-w-sm">
       <Link to="/" className="mb-10 flex items-center gap-2.5"><Mark /><span className="display text-lg">Jamaica Studio</span></Link>
       <h1 className="display text-4xl">Entrar</h1>
-      <p className="mt-3 text-mute">Use a conta da Twitch do seu canal. O Jamaica Studio pede permissão para ler e responder no seu chat, nada além disso.</p>
+      <p className="mt-3 text-mute">Use a conta da Twitch do seu canal. O Jamaica Studio pede permissão para ler e responder no seu chat, nada além disso. Os comandos e as respostas, pela sua conta, já começam ligados. Dá para desligar em Integrações.</p>
       {err && <p role="alert" className="mt-4 rounded-lg border border-live/30 bg-live/10 px-3 py-2 text-sm">{err}</p>}
       {cfg?.twitch ? <a href="/api/auth/twitch/login" className="mt-8 flex h-12 items-center justify-center gap-2 rounded-lg bg-twitch font-semibold text-white hover:bg-[#a165ff]"><Twitch size={18} />Entrar com a Twitch</a>
         : cfg && <p className="mt-8 rounded-lg border border-line bg-card p-3 text-sm text-mute">O login com a Twitch ainda não está configurado neste servidor.</p>}
