@@ -5,6 +5,7 @@ import { api } from '../lib/api.ts';
 import { LiveProvider, useLive, useSession } from '../lib/session.tsx';
 import { Logo } from './Logo.tsx';
 import { Spinner } from './ui.tsx';
+import { voiceLoginPending } from '../lib/voiceWindow.ts';
 import { TwitchAlert } from './twitchStatus.tsx';
 
 const NAV = [
@@ -32,6 +33,7 @@ export default function AppShell() {
   const loc = useLocation();
   if (loading) return <Spinner />;
   if (!me) return <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />;
+  if (loc.pathname === '/dashboard' && voiceLoginPending()) return <Navigate to="/voz" replace />;
   return <LiveProvider><Shell /></LiveProvider>;
 }
 

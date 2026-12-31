@@ -57,6 +57,8 @@ export function ShortcutsCard() {
       <li>Abra <b>Configurações → Teclas de atalho</b>, procure por <b>Kash</b> e escolha as teclas.</li>
       <li>Clique com o botão direito no widget de música, abra <b>Propriedades</b> e use <b>Atualizar cache da página atual</b>.</li>
     </ol>
+    <h3 className="mt-5 mb-2 text-sm font-semibold">Voz junto com o OBS</h3>
+    <p className="text-sm text-mute">Na tela de scripts, selecione <b className="text-ink">kash-atalhos.lua</b> e marque <b className="text-ink">Abrir a janela de voz junto com o OBS</b>. Já usa o script? Baixe de novo e troque o arquivo.</p>
     <p className="mt-3 text-xs text-mute">Escolha teclas que o jogo não usa. Se o jogo abre como administrador, abra o OBS como administrador também.</p>
   </Card>;
 }

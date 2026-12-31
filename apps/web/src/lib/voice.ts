@@ -67,6 +67,15 @@ const PROBLEM: Record<string, string> = {
   'language-not-supported': 'Este navegador não reconhece português.',
 };
 let active: any = null;
+// the panel and the small window can both be open: the last one turned on listens, so one order is not done twice
+let room: BroadcastChannel | null = null;
+const joinRoom = () => {
+  if (room || typeof BroadcastChannel === 'undefined') return room;
+  room = new BroadcastChannel('kash.voz');
+  room.onmessage = () => { if (active) stopVoice('A escuta passou para outra janela do Kash Studio.'); };
+  window.addEventListener('storage', e => { if (e.key === WAKE_KEY) set({ wake: stored() }); });
+  return room;
+};
 export function stopVoice(problem = '') { const r = active; active = null; armedUntil = 0; set({ on: false, problem }); r?.abort?.(); }
 export function startVoice() {
   if (active || !voiceSupported()) return;
@@ -92,6 +101,7 @@ export function startVoice() {
     if (fails) setTimeout(again, Math.min(30_000, 500 * 2 ** fails)); else again();
   };
   active = r;
+  joinRoom()?.postMessage('on');
   set({ on: true, problem: '', heard: '', result: '' });
   again();
 }

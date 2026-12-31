@@ -62,7 +62,7 @@ it('uses the first guess that makes sense', async () => {
 it('keeps listening when the browser stops by itself, until turned off or refused', async () => {
   mock();
   const made: any[] = [];
-  vi.stubGlobal('window', { SpeechRecognition: class { starts = 0; constructor() { made.push(this); } start() { this.starts++; (this as any).onstart(); } abort() {} } });
+  vi.stubGlobal('window', { addEventListener() {}, SpeechRecognition: class { starts = 0; constructor() { made.push(this); } start() { this.starts++; (this as any).onstart(); } abort() {} } });
   startVoice(); startVoice();
   expect(made).toHaveLength(1);
   const r = made[0], real = Date.now;
@@ -73,4 +73,18 @@ it('keeps listening when the browser stops by itself, until turned off or refuse
   expect(calls).toEqual([['/api/music/shortcut', { action: 'back' }]]);
   r.onerror({ error: 'not-allowed' }); r.onend(); r.onresult({ resultIndex: 0, results: [final('DJ pula')] }); await settle();
   expect(r.starts).toBe(2); expect(calls).toHaveLength(1);
+});
+
+it('stops here when another Kash window starts listening', async () => {
+  mock();
+  const made: any[] = [];
+  vi.stubGlobal('window', { addEventListener() {}, SpeechRecognition: class { aborted = 0; constructor() { made.push(this); } start() {} abort() { this.aborted++; } } });
+  startVoice();
+  expect(made[0].aborted).toBe(0);
+  const other = new BroadcastChannel('kash.voz');
+  other.postMessage('on');
+  await vi.waitFor(() => expect(made[0].aborted).toBe(1));
+  other.close();
+  made[0].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'DJ pula' }], { isFinal: true })] }); await settle();
+  expect(calls).toEqual([]);
 });

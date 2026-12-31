@@ -14,6 +14,7 @@ const TransitionPage = p(() => import('./transition/TransitionPage.tsx'));
 const ControllerPage = p(() => import('./controller/ControllerPage.tsx'));
 const AppShell = p(() => import('./shell/AppShell.tsx'));
 const Landing = p(() => import('./pages/Landing.tsx'));
+const VoiceWindow = p(() => import('./pages/VoiceWindow.tsx'));
 const Login = p(() => import('./pages/Login.tsx'));
 const Legal = p(() => import('./pages/Legal.tsx'));
 const Dashboard = p(() => import('./pages/Dashboard.tsx'));
@@ -41,6 +42,7 @@ function App() {
       <Route path="*" element={<SessionProvider><ToastProvider><Suspense fallback={<Spinner />}><Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/voz" element={<VoiceWindow />} />
         <Route path="/privacidade" element={<Legal kind="privacy" />} />
         <Route path="/termos" element={<Legal kind="terms" />} />
         <Route element={<AppShell />}>

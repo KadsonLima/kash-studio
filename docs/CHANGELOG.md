@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+- Comandos de voz em uma janelinha própria (`/voz`), sem o painel aberto. O script `kash-atalhos.lua` pode abrir essa janela junto com o OBS e fechar no fim. Vem desligado.
+- Só uma janela do Kash Studio escuta por vez, para um comando não valer duas vezes.
+
 ## 0.11.0
 - Comandos de voz em Fila e player: pedir, pular, voltar, pausar, volume e bloquear pelo microfone, depois de uma palavra de chamada. Usa o reconhecimento de voz do navegador.
 
