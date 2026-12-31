@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.0
+- Comandos de voz em Fila e player: pedir, pular, voltar, pausar, volume e bloquear pelo microfone, depois de uma palavra de chamada. Usa o reconhecimento de voz do navegador.
+
 ## 0.10.0
 - Fila e player: botões de retroceder e avançar 10 segundos e atalhos de teclado (N, P, J, K, L).
 - Atalhos durante o jogo: script `kash-atalhos.lua` para o OBS, com teclas escolhidas nas configurações do OBS.

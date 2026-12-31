@@ -1,0 +1,76 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { afterWake, parseVoice } from '../src/lib/voiceCommands.ts';
+import { hear, startVoice, stopVoice } from '../src/lib/voice.ts';
+
+const said = (t: string, wake = 'DJ') => { const o = afterWake(t, wake); return o === null ? 'nada' : parseVoice(o); };
+const request = (text: string) => ({ type: 'request', text });
+const go = (action: string) => ({ type: 'shortcut', action });
+
+it('talking to the chat does nothing without the wake word', () => {
+  for (const t of ['passa essa música aí', 'toca Raul', 'pula essa', 'ajeita isso', 'adjetivo', '']) expect(said(t), t).toBe('nada');
+});
+
+it('requests keep the name as spoken', () => {
+  expect(said('DJ, toca Djavan Oceano')).toEqual(request('Djavan Oceano'));
+  expect(said('ô dj bota aí a música Evidências por favor')).toEqual(request('Evidências'));
+  expect(said('DJ coloca pra tocar Para de Chorar')).toEqual(request('Para de Chorar'));
+  expect(said('então eu falei DJ quero ouvir A Pior Pessoa do Mundo')).toEqual(request('A Pior Pessoa do Mundo'));
+  expect(said('DJ toca Volume 10 do Belo')).not.toEqual(go('skip'));
+});
+
+it('controls', () => {
+  for (const t of ['DJ passa essa música aí', 'dj, pula', 'DJ próxima', 'DJ toca a próxima', 'DJ esquipa essa porra', 'di jei pula', 'DJ... DJ, pode passar essa']) expect(said(t), t).toEqual(go('skip'));
+  expect(said('DJ volta a música')).toEqual(go('back'));
+  expect(said('DJ retrocede')).toEqual(go('rewind'));
+  expect(said('DJ volta 10 segundos')).toEqual(go('rewind'));
+  expect(said('DJ avança aí')).toEqual(go('forward'));
+  expect(said('DJ para a música')).toEqual({ type: 'pause' });
+  expect(said('DJ continua')).toEqual({ type: 'resume' });
+  expect(said('DJ solta o som')).toEqual({ type: 'resume' });
+  expect(said('DJ bota o volume em 40%')).toEqual({ type: 'volume', value: 40 });
+  expect(said('DJ volume 300')).toEqual({ type: 'volume', value: 100 });
+  expect(said('DJ abaixa o volume')).toEqual(go('volumeDown'));
+  expect(said('DJ bloqueia essa')).toEqual({ type: 'block' });
+  for (const t of ['DJ', 'DJ é muito bom', 'DJ bota']) expect(said(t), t).toBeNull();
+});
+
+it('any wake word works', () => {
+  expect(said('Cash, pula', 'Kash')).toEqual(go('skip'));
+  expect(said('ô Claudinha passa', 'claudinha')).toEqual(go('skip'));
+  expect(said('fala meu robô pula', 'meu robô')).toEqual(go('skip'));
+});
+
+const calls: [string, any][] = [];
+const mock = () => { calls.length = 0; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => { calls.push([u, o.body && JSON.parse(o.body)]); return new Response('{}'); })); };
+const settle = () => new Promise(r => setTimeout(r, 5));
+afterEach(() => { stopVoice(); vi.unstubAllGlobals(); });
+
+it('the order may come in the next sentence, for a few seconds, and only once', async () => {
+  mock();
+  hear(['DJ'], 1000); hear(['pula essa'], 3000); hear(['pula essa'], 3500);
+  hear(['DJ'], 10_000); hear(['pula essa'], 20_000);
+  await settle();
+  expect(calls).toEqual([['/api/music/shortcut', { action: 'skip' }]]);
+});
+
+it('uses the first guess that makes sense', async () => {
+  mock();
+  hear(['de já pulha', 'DJ pula']); await settle();
+  expect(calls).toEqual([['/api/music/shortcut', { action: 'skip' }]]);
+});
+
+it('keeps listening when the browser stops by itself, until turned off or refused', async () => {
+  mock();
+  const made: any[] = [];
+  vi.stubGlobal('window', { SpeechRecognition: class { starts = 0; constructor() { made.push(this); } start() { this.starts++; (this as any).onstart(); } abort() {} } });
+  startVoice(); startVoice();
+  expect(made).toHaveLength(1);
+  const r = made[0], real = Date.now;
+  Date.now = () => real() + 60_000; r.onend(); Date.now = real;
+  expect(r.starts).toBe(2);
+  const final = (t: string) => Object.assign([{ transcript: t }], { isFinal: true });
+  r.onresult({ resultIndex: 1, results: [final('DJ pula'), final(' DJ volta')] }); await settle();
+  expect(calls).toEqual([['/api/music/shortcut', { action: 'back' }]]);
+  r.onerror({ error: 'not-allowed' }); r.onend(); r.onresult({ resultIndex: 0, results: [final('DJ pula')] }); await settle();
+  expect(r.starts).toBe(2); expect(calls).toHaveLength(1);
+});

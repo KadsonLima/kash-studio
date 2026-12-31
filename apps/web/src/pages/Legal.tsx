@@ -8,6 +8,7 @@ const PRIVACY: [string, string][] = [
   ['Tokens da Twitch', 'Ficam criptografados no servidor e servem só para ler e responder no seu chat. Você pode desconectar a qualquer momento em Integrações; o acesso é revogado na Twitch.'],
   ['Mensagens do chat', 'Lemos as mensagens do seu canal para reconhecer comandos. Mensagens que não são comandos não são guardadas.'],
   ['Serviços de terceiros', 'YouTube (player e busca), Spotify (nome da faixa) e lrclib.net (letras, se você ligar). Cada um segue a própria política de privacidade.'],
+  ['Comandos de voz', 'Só funcionam se você ligar o microfone. Quem transforma a fala em texto é o navegador; o Chrome usa o serviço de voz do Google. O Kash Studio não recebe nem guarda o áudio, só o comando.'],
   ['Exclusão', 'Em Configurações você apaga sua conta e tudo o que está ligado a ela, de uma vez.'],
 ];
 const TERMS: [string, string][] = [
