@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+- Fila e player: botões de retroceder e avançar 10 segundos e atalhos de teclado (N, P, J, K, L).
+- Atalhos durante o jogo: script `kash-atalhos.lua` para o OBS, com teclas escolhidas nas configurações do OBS.
+- Voltar agora inclui as músicas automáticas e nunca traz de volta uma música bloqueada.
+
 ## 0.9.0
 - Playlists: com a fila vazia e a playlist reserva desligada, o canal pode continuar com músicas parecidas com a última que tocou. Vem desligado. Respeita músicas e palavras bloqueadas e a duração máxima, e não repete o que tocou há pouco.
 

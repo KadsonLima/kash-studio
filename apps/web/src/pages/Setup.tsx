@@ -7,7 +7,7 @@ export default function Setup() {
   const live = useLive();
   const c = widget?.published.canvas;
   const steps: [string, React.ReactNode][] = [
-    ['Copie a URL do seu widget', <><p>Ela é única do seu canal e não dá acesso ao painel. Mesmo assim, não mostre na live: quem tiver a URL vê o widget.</p><div className="mt-3"><CopyUrl url={widget?.overlayUrl ?? ''} variant="primary" /></div></>],
+    ['Copie a URL do seu widget', <><p>Ela é única do seu canal e não dá acesso ao painel. Mesmo assim, não mostre na live: quem tiver a URL vê o widget e pode controlar a música.</p><div className="mt-3"><CopyUrl url={widget?.overlayUrl ?? ''} variant="primary" /></div></>],
     ['Abra o OBS Studio', <p>Funciona no OBS 28 ou mais novo (e em outros programas com fonte de navegador, como o Streamlabs).</p>],
     ['Adicione uma fonte de navegador', <p>Na cena da live, clique em <b>+</b> em Fontes e escolha <b>Navegador</b>. Dê um nome, por exemplo "Kash Music".</p>],
     ['Cole a URL', <p>No campo <b>URL</b>, cole o endereço copiado. Desmarque "Arquivo local".</p>],

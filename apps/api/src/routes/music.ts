@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { MusicSettingsSchema, ROLES, type MusicSettings } from '@kash/contracts';
+import { MusicSettingsSchema, ROLES, SHORTCUTS, type MusicSettings } from '@kash/contracts';
 import { youtubePlaylistId, youtubeVideoId, bareListId, SearchUnavailable } from '@kash/music-engine';
 import { HttpError, requireUser } from '../auth.ts';
 import { limitsFor } from '../plans.ts';
@@ -29,6 +29,12 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
       case 'close': e.setRequestsOpen(false); break;
       case 'resetRanking': e.resetRanking(); break;
     }
+    return r.state();
+  });
+
+  app.post('/api/music/shortcut', async req => {
+    const { action } = z.object({ action: z.enum(SHORTCUTS) }).parse(req.body), r = await rt(req);
+    r.engine.shortcut(action);
     return r.state();
   });
 

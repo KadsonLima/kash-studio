@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
+import { SHORTCUTS, type Shortcut } from '@kash/contracts';
 import type { Notice, PlayerMessage, PublicState, ServerMessage, WidgetDesign } from '@kash/contracts';
 import { WidgetCanvas, type Progress } from '../widget/Renderer.tsx';
 
@@ -188,6 +189,16 @@ export default function OverlayPage() {
     window.addEventListener('obsSourceVisibleChanged', onVis);
     return () => window.removeEventListener('obsSourceVisibleChanged', onVis);
   }, [role]);
+
+  // OBS shortcuts (kash-atalhos.lua). The server drops the copies when more than one widget is open
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ id?: unknown; action?: unknown } | null>).detail;
+      if (typeof d?.id === 'string' && SHORTCUTS.includes(d.action as Shortcut)) send({ type: 'shortcut', id: d.id, action: d.action as Shortcut });
+    };
+    window.addEventListener('kashMusic', on);
+    return () => window.removeEventListener('kashMusic', on);
+  }, []);
 
   if (status === 'revoked') return <Msg>Este link do widget foi trocado. Copie a nova URL no painel do Kash Studio.</Msg>;
   if (!design || !state) return status === 'connecting' ? <Msg>Conectando ao Kash Studio…</Msg> : null;

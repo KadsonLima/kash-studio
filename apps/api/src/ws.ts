@@ -33,6 +33,7 @@ export function wsRoutes(app: FastifyInstance, ctx: AppCtx) {
       try { parsed = JSON.parse(String(raw)); } catch { return; }
       const m = PlayerMessageSchema.safeParse(parsed);
       if (!m.success || m.data.type === 'ping') return;
+      if (m.data.type === 'shortcut') return rt.shortcut(m.data.id, m.data.action);  // the script talks to every open widget, player or not
       if (client.role !== 'player') return;  // mirrors watch only
       const e = rt.engine;
       switch (m.data.type) {

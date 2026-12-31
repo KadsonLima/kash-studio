@@ -534,3 +534,42 @@ describe('similar songs when the queue ends', () => {
     expect(cur(slow)?.videoId).toBe(vid(2));
   });
 });
+
+describe('shortcuts', () => {
+  it('rewinds and forwards inside the song, adding up quick presses, without passing the end', async () => {
+    const seeks: number[] = [];
+    const e = make();
+    (e as any).fx.seek = (_: number, p: number) => seeks.push(p);
+    e.shortcut('rewind');  // nothing playing
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    const id = e.publicState().playId;
+    e.shortcut('forward');  // not started yet
+    await e.playerStarted(id, 100, ''); e.playerProgress(id, 50);
+    e.shortcut('rewind'); e.shortcut('rewind');
+    e.playerProgress(id, 4); e.shortcut('rewind');
+    e.playerProgress(id, 95); e.shortcut('forward');
+    e.playerProgress(id, 99); e.shortcut('forward');
+    expect(seeks).toEqual([40, 30, 0, 97, 99]);
+    expect(e.publicState().playId).toBe(id);
+  });
+
+  it('pauses, continues and changes the volume', async () => {
+    const e = make();
+    await e.handleChat(viewer, `!musica ${link(1)}`);
+    e.shortcut('toggle'); expect(e.publicState().paused).toBe(true);
+    e.shortcut('toggle'); expect(e.publicState().paused).toBe(false);
+    const v = e.publicState().volume;
+    e.shortcut('volumeUp'); e.shortcut('volumeUp'); e.shortcut('volumeDown');
+    expect(e.publicState().volume).toBe(v + 5);
+  });
+
+  it('back also reaches automatic songs, does not queue them, and never brings a blocked one', () => {
+    const e = make({ fallback: { enabled: true, playlistId: 'x', shuffle: false, interruptForRequests: true } });
+    e.setFallback([50, 51, 52].map(n => ({ videoId: vid(n), title: `F${n}` })));
+    e.shortcut('skip'); e.shortcut('skip');
+    e.settings.rules.blockedVideos = [vid(51)];
+    e.shortcut('back');
+    expect(e.publicState().current?.videoId).toBe(vid(50));
+    expect(e.publicState().queue).toEqual([]);
+  });
+});

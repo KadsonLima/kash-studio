@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { login, setup, type Ctx } from './helpers.ts';
+import { login, setup, type Ctx, socket } from './helpers.ts';
 
 let t: Ctx;
 beforeAll(async () => { t = await setup(); });
@@ -53,4 +53,23 @@ it('similar songs: the switch is saved, starts one with the queue empty, and old
   expect((await a.get('/api/music/state')).body.current).toMatchObject({ videoId: 'rel00000001', source: 'related' });
   const { relatedWhenEmpty: _new, ...old } = (await a.get('/api/music/settings')).body;
   expect((await a.put('/api/music/settings', old)).status).toBe(200);
+});
+
+it('an OBS shortcut counts once, whichever widgets are open; unknown ones are ignored', async () => {
+  const a = await login(t, 'atalhos');
+  for (const id of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) await a.post('/api/music/request', { text: `https://youtu.be/${id}` });
+  const url = `${t.wsBase}/ws/overlay?token=${(await a.get('/api/widget')).body.overlayUrl.split('/').pop()}`;
+  const player = socket(url); await player.next('hello');
+  const mirror = socket(url); await mirror.next('hello');
+  const press = (id: string, action: string) => [mirror, player].forEach(s => s.ws.send(JSON.stringify({ type: 'shortcut', id, action })));
+  const current = async () => (await a.get('/api/music/state')).body.current?.videoId;
+  press('s-1', 'skip'); press('s-2', 'clear');
+  await expect.poll(current).toBe('bbbbbbbbbbb');
+  await new Promise(r => setTimeout(r, 100));
+  expect(await current()).toBe('bbbbbbbbbbb');
+  press('s-3', 'skip');
+  await expect.poll(current).toBe('ccccccccccc');
+  expect((await a.post('/api/music/shortcut', { action: 'back' })).body.current.videoId).toBe('bbbbbbbbbbb');
+  expect((await a.post('/api/music/shortcut', { action: 'clear' })).status).toBe(400);
+  player.ws.close(); mirror.ws.close();
 });

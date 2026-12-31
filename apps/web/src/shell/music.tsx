@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, Copy, Check, Radio, Ban } from 'lucide-react';
+import { Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, Copy, Check, Radio, Ban, RotateCcw, RotateCw, Keyboard, Download } from 'lucide-react';
 import { Youtube } from './brand.tsx';
-import type { Notice, PublicState, WidgetDesign } from '@kash/contracts';
+import type { Notice, PublicState, Shortcut, WidgetDesign } from '@kash/contracts';
 import { WidgetCanvas, type Progress } from '../widget/Renderer.tsx';
 import { api, mmss } from '../lib/api.ts';
 import { useLive } from '../lib/session.tsx';
-import { Button, useAction, useToast } from './ui.tsx';
+import { Button, Card, useAction, useToast } from './ui.tsx';
 
 /** renders a design scaled to the width of its container */
 export function WidgetPreview({ design, state, progress, notices = [], maxScale = 1, className = '' }: { design: WidgetDesign; state: PublicState; progress: Progress; notices?: Notice[]; maxScale?: number; className?: string }) {
@@ -30,7 +30,35 @@ export function useControl() {
   const live = useLive();
   const { run, busy } = useAction();
   const control = (action: string, value?: number) => run(action, async () => live.setState(await api('/api/music/control', { body: { action, value } })));
-  return { control, busy };
+  const shortcut = (action: Shortcut) => run(action, async () => live.setState(await api('/api/music/shortcut', { body: { action } })));
+  return { control, shortcut, busy };
+}
+
+const PANEL_KEYS: Record<string, [Shortcut, string]> = {
+  KeyN: ['skip', 'Pular'], KeyP: ['back', 'Voltar'], KeyJ: ['rewind', 'Retroceder 10 s'], KeyL: ['forward', 'Avançar 10 s'], KeyK: ['toggle', 'Pausar e continuar'],
+};
+/** the shortcut of a key pressed on the panel; null while typing or with Ctrl, Alt and the like */
+export const panelShortcut = (e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey' | 'repeat' | 'target'>): Shortcut | null => {
+  const el = e.target as { closest?: (s: string) => unknown; isContentEditable?: boolean } | null;
+  if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || el?.isContentEditable || el?.closest?.('input:not([type=range]), textarea, select')) return null;
+  const a = Object.hasOwn(PANEL_KEYS, e.code) ? PANEL_KEYS[e.code][0] : null;
+  return e.repeat && a !== 'rewind' && a !== 'forward' ? null : a;
+};
+
+export function ShortcutsCard() {
+  const key = 'inline-grid h-7 min-w-7 place-items-center rounded-md border border-line bg-bg px-1.5 text-xs font-semibold text-ink';
+  return <Card title={<span className="flex items-center gap-2"><Keyboard size={16} className="text-accent" />Atalhos</span>}>
+    <p className="mb-3 text-sm text-mute">Com esta página aberta na frente:</p>
+    <ul className="space-y-1.5 text-sm">{Object.entries(PANEL_KEYS).map(([code, [, label]]) => <li key={code} className="flex items-center gap-2.5"><kbd className={key}>{code.slice(3)}</kbd>{label}</li>)}</ul>
+    <h3 className="mt-5 mb-2 text-sm font-semibold">Durante o jogo</h3>
+    <ol className="list-decimal space-y-2 pl-5 text-sm text-mute [&_b]:text-ink">
+      <li><a href="/kash-atalhos.lua" download className="font-medium text-ink underline"><Download size={14} className="mr-1 inline" aria-hidden="true" />Baixe o script</a> e guarde em uma pasta que você não vai apagar.</li>
+      <li>No OBS, abra <b>Ferramentas → Scripts</b>, clique em <b>+</b> e escolha o arquivo.</li>
+      <li>Abra <b>Configurações → Teclas de atalho</b>, procure por <b>Kash</b> e escolha as teclas.</li>
+      <li>Clique com o botão direito no widget de música, abra <b>Propriedades</b> e use <b>Atualizar cache da página atual</b>.</li>
+    </ol>
+    <p className="mt-3 text-xs text-mute">Escolha teclas que o jogo não usa. Se o jogo abre como administrador, abra o OBS como administrador também.</p>
+  </Card>;
 }
 
 /** songs nobody can request again. One click, no question: during a live there is no time, and it can be undone */
@@ -53,7 +81,14 @@ export type Block = ReturnType<typeof useBlock>;
 export function NowPlaying({ block: shared }: { block?: Block }) {
   const own = useBlock(), block = shared ?? own;
   const { state, progress } = useLive();
-  const { control, busy } = useControl();
+  const { control, shortcut, busy } = useControl();
+  const press = useRef(shortcut);
+  press.current = shortcut;
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => { const a = e.defaultPrevented ? null : panelShortcut(e); if (a) void press.current(a); };
+    window.addEventListener('keydown', on);
+    return () => window.removeEventListener('keydown', on);
+  }, []);
   const [vol, setVol] = useState<number | null>(null);
   if (!state) return <div className="h-40 animate-pulse rounded-xl border border-line bg-card" />;
   const cur = state.current;
@@ -83,11 +118,13 @@ export function NowPlaying({ block: shared }: { block?: Block }) {
     </div>
     {block.last && <div role="status" className="flex items-center gap-3 border-t border-line px-4 py-2 text-sm"><Ban size={15} className="shrink-0 text-live" aria-hidden="true" /><span className="min-w-0 flex-1 truncate">Bloqueada: {block.last.title || block.last.videoId}</span><Button size="sm" variant="quiet" disabled={block.busy} onClick={() => block.set(block.last!, false)}>Desfazer</Button></div>}
     <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3">
-      <Button size="icon" variant="quiet" onClick={() => control('back')} disabled={busy === 'back'} aria-label="Voltar música" title="Voltar"><SkipBack size={18} /></Button>
+      <Button size="icon" variant="quiet" onClick={() => control('back')} disabled={busy === 'back'} aria-label="Voltar música" title="Voltar (P)"><SkipBack size={18} /></Button>
+      <Button size="icon" variant="quiet" onClick={() => shortcut('rewind')} disabled={!cur} aria-label="Retroceder 10 segundos" title="Retroceder 10 s (J)"><RotateCcw size={17} /></Button>
       {state.paused || !cur
-        ? <Button size="icon" variant="primary" onClick={() => control('resume')} disabled={!cur} aria-label="Continuar" title="Continuar"><Play size={18} /></Button>
-        : <Button size="icon" variant="primary" onClick={() => control('pause')} aria-label="Pausar" title="Pausar"><Pause size={18} /></Button>}
-      <Button size="icon" variant="quiet" onClick={() => control('skip')} disabled={!cur || busy === 'skip'} aria-label="Pular música" title="Pular"><SkipForward size={18} /></Button>
+        ? <Button size="icon" variant="primary" onClick={() => control('resume')} disabled={!cur} aria-label="Continuar" title="Continuar (K)"><Play size={18} /></Button>
+        : <Button size="icon" variant="primary" onClick={() => control('pause')} aria-label="Pausar" title="Pausar (K)"><Pause size={18} /></Button>}
+      <Button size="icon" variant="quiet" onClick={() => shortcut('forward')} disabled={!cur} aria-label="Avançar 10 segundos" title="Avançar 10 s (L)"><RotateCw size={17} /></Button>
+      <Button size="icon" variant="quiet" onClick={() => control('skip')} disabled={!cur || busy === 'skip'} aria-label="Pular música" title="Pular (N)"><SkipForward size={18} /></Button>
       <Button size="sm" variant="danger" onClick={() => cur && block.set({ videoId: cur.videoId, title: cur.title }, true)} disabled={!cur || block.busy} title="Pula agora e não deixa pedir de novo"><Ban size={15} />Bloquear</Button>
       <div className="ml-2 flex min-w-40 flex-1 items-center gap-2 sm:max-w-60">
         <button onClick={() => control('volume', volume ? 0 : 50)} className="text-mute hover:text-ink" aria-label={volume ? 'Silenciar' : 'Ativar som'}>{volume ? <Volume2 size={18} /> : <VolumeX size={18} />}</button>

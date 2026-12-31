@@ -63,12 +63,18 @@ export type ServerMessage =
   | { type: 'revoked' };
 
 // the only things an overlay may tell the server; validated on every message
+/** what the shortcuts can do, on the panel and from OBS (kash-atalhos.lua sends these names) */
+export const SHORTCUTS = ['skip', 'back', 'rewind', 'forward', 'toggle', 'volumeUp', 'volumeDown'] as const;
+export type Shortcut = (typeof SHORTCUTS)[number];
+
 export const PlayerMessageSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('started'), playId: z.number().int(), duration: z.number().min(0).max(86400), title: z.string().max(300) }),
   z.object({ type: z.literal('progress'), playId: z.number().int(), position: z.number().min(0).max(86400), duration: z.number().min(0).max(86400) }),
   z.object({ type: z.literal('ended'), playId: z.number().int() }),
   z.object({ type: z.literal('error'), playId: z.number().int(), code: z.number().int() }),
   z.object({ type: z.literal('paused'), playId: z.number().int(), paused: z.boolean() }),
+  // a shortcut pressed in OBS. Every open widget may get the same press, so it carries an id and counts once
+  z.object({ type: z.literal('shortcut'), id: z.string().regex(/^[\w-]{1,40}$/), action: z.enum(SHORTCUTS) }),
   z.object({ type: z.literal('ping') }),
 ]);
 export type PlayerMessage = z.infer<typeof PlayerMessageSchema>;

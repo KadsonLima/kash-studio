@@ -1,4 +1,4 @@
-import type { CommandId, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, TrackSource } from '@kash/contracts';
+import type { CommandId, EventType, MusicSettings, Notice, Permission, PublicState, PublicTrack, Role, Shortcut, TrackSource } from '@kash/contracts';
 import { COMMAND_IDS, isAuto } from '@kash/contracts';
 import { cleanTitle } from './lyrics.ts';
 import { isSpotifyCollection, looksLikeLink, spotifyTrackId, youtubePlaylistId, youtubeVideoId } from './links.ts';
@@ -345,7 +345,8 @@ export class MusicEngine {
     if (old) {
       this.fx.event(reason === 'finished' ? 'music.finished' : reason === 'skipped' ? 'music.skipped' : 'music.failed',
         { videoId: old.videoId, title: old.title, login: old.requester?.login, source: old.source });
-      if (!isAuto(old.source)) { this.s.history.push(old); if (this.s.history.length > HISTORY) this.s.history.shift(); }
+      this.s.history.push(old);
+      if (this.s.history.length > HISTORY) this.s.history.shift();
     }
     const t = this.s.queue.shift() ?? this.nextFallback() ?? this.nextRelated();
     this.start(t);
@@ -415,10 +416,34 @@ export class MusicEngine {
   }
 
   back() {
-    if (!this.s.history.length) { if (this.s.current) this.fx.seek(this.s.playId, 0); return; }
+    this.s.history = this.s.history.filter(t => !this.blocked(t));  // a blocked song does not come back
+    if (!this.s.history.length) return this.seekTo(0);
     const cur = this.s.current;
     if (cur && !isAuto(cur.source)) this.s.queue.unshift(cur);
     this.start(this.s.history.pop()!);
+  }
+
+  private seekTo(position: number) {
+    if (!this.s.current) return;
+    this.beat = { position, at: this.now() };  // two quick presses add up before the player reports again
+    this.fx.seek(this.s.playId, position);
+  }
+  /** back or forward inside the song; never past its end, which would skip it */
+  seekBy(sec: number) {
+    const cur = this.s.current;
+    if (!cur || this.beat.position < 0) return;
+    this.seekTo(Math.max(0, Math.min(this.beat.position + sec, Math.max(this.beat.position, (cur.durationSec ?? Infinity) - 3))));
+  }
+  shortcut(a: Shortcut) {
+    switch (a) {
+      case 'skip': return this.skip();
+      case 'back': return this.back();
+      case 'rewind': return this.seekBy(-10);
+      case 'forward': return this.seekBy(10);
+      case 'toggle': return this.setPaused(!this.s.paused);
+      case 'volumeUp': return this.setVolume(this.s.volume + 5);
+      case 'volumeDown': return this.setVolume(this.s.volume - 5);
+    }
   }
 
   private skipBy(a: Actor) {

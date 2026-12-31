@@ -1,6 +1,6 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type WebSocket from 'ws';
-import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatReply, type ChatStatus, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type WidgetDesign } from '@kash/contracts';
+import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatReply, type ChatStatus, type CommandId, type MusicSettings, type Notice, type PublicState, type ServerMessage, type Shortcut, type WidgetDesign } from '@kash/contracts';
 import { MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
 import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
@@ -151,6 +151,12 @@ export class ChannelRuntime {
   private stopWatch() { if (this.watch) clearInterval(this.watch); this.watch = null; }
   /** where the current track is, as far as the last player told us */
   private position() { return this.lastProgress.playId === this.engine.publicState().playId ? this.lastProgress.position : 0; }
+  private pressed: string[] = [];
+  shortcut(id: string, action: Shortcut) {
+    if (this.pressed.includes(id)) return;
+    this.pressed = [...this.pressed.slice(-19), id];
+    this.engine.shortcut(action);
+  }
   progress(playId: number, position: number, duration: number) {
     if (playId !== this.engine.publicState().playId) return;
     this.lastProgress = { playId, position };
