@@ -54,10 +54,11 @@ export default function Statistics() {
         <Card title="Quem mais pediu"><Ranked rows={s.topUsers.map(u => [u.name, u.count])} empty="Sem pedidos no período." /></Card>
         <Card title="Músicas mais tocadas"><Ranked rows={s.topSongs.map(u => [u.title, u.count])} empty="Nada tocou no período." /></Card>
         <Card title="Pedidos por hora" className="lg:col-span-2">
-          <div className="flex h-40 items-end gap-1" role="img" aria-label={`Pedidos por hora; pico às ${s.byHour.indexOf(Math.max(...s.byHour))}h`}>
+          <div className="flex h-40 gap-1" role="img" aria-label={`Pedidos por hora; pico às ${s.byHour.indexOf(Math.max(...s.byHour))}h`}>
             {s.byHour.map((n, h) => <div key={h} className="flex flex-1 flex-col items-center gap-1" title={`${h}h: ${n} pedidos`}>
-              <div className="w-full rounded-t bg-accent/80" style={{ height: `${(n / peak) * 100}%`, minHeight: n ? 3 : 0 }} />
-              <span className="text-[10px] text-mute">{h % 3 === 0 ? h : ''}</span>
+              {/* the bar's % needs a parent with a definite height */}
+              <div className="relative w-full flex-1"><div className="absolute inset-x-0 bottom-0 rounded-t bg-accent/80" style={{ height: `${(n / peak) * 100}%`, minHeight: n ? 3 : 0 }} /></div>
+              <span className="h-4 text-[10px] text-mute">{h % 3 === 0 ? h : ''}</span>
             </div>)}
           </div>
         </Card>

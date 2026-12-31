@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.17.1
+- Estatísticas: as barras de "Pedidos por hora" voltaram a mostrar a altura certa. Antes apareciam todas achatadas.
+
 ## 0.17.0
 - Página inicial: vídeo de apresentação no começo, ao lado do título. Só baixa quando a pessoa aperta o play. As telas são do site, com chat, músicas e jogo fictícios.
 
