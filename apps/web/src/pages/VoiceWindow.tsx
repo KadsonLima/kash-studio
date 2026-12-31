@@ -5,7 +5,7 @@ import { startVoice, stopVoice, useVoice, voiceSupported } from '../lib/voice.ts
 import { VOICE_TITLE, setVoiceLogin } from '../lib/voiceWindow.ts';
 import { Mark } from '../shell/Logo.tsx';
 import { Twitch } from '../shell/brand.tsx';
-import { VoiceStatus } from '../shell/VoiceCard.tsx';
+import { VoiceStatus, WakeField } from '../shell/VoiceCard.tsx';
 import { Button, Spinner } from '../shell/ui.tsx';
 
 /** small window the OBS script opens: listens as soon as it loads, with the panel closed */
@@ -28,6 +28,7 @@ export default function VoiceWindow() {
           <div className="min-w-0"><p className="font-semibold">{v.on ? 'Microfone ligado' : 'Microfone desligado'}</p><p className="truncate text-sm text-mute">Canal {me.displayName}</p></div>
         </div>
         <VoiceStatus />
+        <WakeField />
         <div className="mt-auto space-y-3">
           <Button variant={v.on ? 'danger' : 'primary'} className="w-full justify-center" onClick={() => (v.on ? stopVoice() : startVoice())}>{v.on ? <MicOff size={16} /> : <Mic size={16} />}{v.on ? 'Desligar o microfone' : 'Ligar o microfone'}</Button>
           <p className="text-xs text-mute">Pode deixar atrás do jogo. Se fechar esta janela, os comandos de voz param.</p>

@@ -34,6 +34,15 @@ it('controls', () => {
   for (const t of ['DJ', 'DJ é muito bom', 'DJ bota']) expect(said(t), t).toBeNull();
 });
 
+it('Cloud is understood however the browser writes it', () => {
+  for (const wake of ['Cloud', 'Claude', 'Cláudio']) for (const t of ['Cloud, passa', 'pô Claude passa', 'Cláudio, passa essa música', 'Cláudia passa', 'clou de passa']) expect(said(t, wake), `${wake}: ${t}`).toEqual(go('skip'));
+  expect(said('Cloud, toca Cláudia Leitte', 'Cloud')).toEqual(request('Cláudia Leitte'));
+  expect(said('Cloud, toca Cláudia', 'Cloud')).toEqual(request('Cláudia'));
+  expect(afterWake('Cloud é bom, Cloud', 'Cloud')).toBe('');
+  expect(said('DJ passa', 'Cloud')).toBe('nada');
+  expect(said('Cloud passa')).toBe('nada');
+});
+
 it('any wake word works', () => {
   expect(said('Cash, pula', 'Kash')).toEqual(go('skip'));
   expect(said('ô Claudinha passa', 'claudinha')).toEqual(go('skip'));

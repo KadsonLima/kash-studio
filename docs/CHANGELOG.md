@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.12.1
+- Comandos de voz: a palavra de chamada também pode ser trocada na janelinha. "Cloud", "Claude", "Cláudio" e "Cláudia" valem como a mesma palavra, porque o navegador escreve de um jeito ou de outro.
+
 ## 0.12.0
 - Comandos de voz em uma janelinha própria (`/voz`), sem o painel aberto. O script `kash-atalhos.lua` pode abrir essa janela junto com o OBS e fechar no fim. Vem desligado.
 - Só uma janela do Kash Studio escuta por vez, para um comando não valer duas vezes.

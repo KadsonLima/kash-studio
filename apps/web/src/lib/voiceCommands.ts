@@ -9,7 +9,8 @@ export type VoiceCommand =
 
 export const DEFAULT_WAKE = 'DJ';
 // how the recognizer writes some words when they are spoken in Portuguese
-const HEARD: Record<string, string[]> = { dj: ['dj', 'd j', 'deejay', 'dijei', 'di jei', 'de jei', 'dejota'], kash: ['kash', 'cash', 'cache', 'kesh', 'quech'] };
+const CLAUDE = ['cloud', 'clouds', 'claude', 'claud', 'klaud', 'clode', 'clodi', 'claudi', 'claudio', 'claudia', 'clau', 'clou de', 'clau de'];
+const HEARD: Record<string, string[]> = { dj: ['dj', 'd j', 'deejay', 'dijei', 'di jei', 'de jei', 'dejota'], kash: ['kash', 'cash', 'cache', 'kesh', 'quech'], cloud: CLAUDE, claude: CLAUDE, claudio: CLAUDE, claudia: CLAUDE };
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** the words with their plain form, so the song name keeps its accents */
@@ -20,12 +21,17 @@ export const cleanWake = (s: string) => split(s).map(x => x.raw).join(' ').slice
 export function afterWake(text: string, wake: string): string | null {
   const words = split(text), name = split(wake).map(x => x.w).join(' ');
   if (!name) return null;
-  // the last one said counts: "DJ... DJ, pula"
+  // the last one with an order after it counts: "DJ... DJ, pula", but "Cloud, toca Cláudia Leitte" is one call
+  let last: string | null = null;
   for (let i = words.length - 1; i >= 0; i--) for (const form of HEARD[name] ?? [name]) {
     const n = form.split(' ').length;
-    if (words.slice(i, i + n).map(x => x.w).join(' ') === form) return words.slice(i + n).map(x => x.raw).join(' ');
+    if (words.slice(i, i + n).map(x => x.w).join(' ') === form) {
+      const order = words.slice(i + n).map(x => x.raw).join(' ');
+      if (parseVoice(order)) return order;
+      last ??= order;
+    }
   }
-  return null;
+  return last;
 }
 
 const FILLER = /^(?:(?:por favor|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
