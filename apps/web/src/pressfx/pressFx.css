@@ -1,0 +1,11 @@
+.pfx { pointer-events: none; }
+/* written out: the build drops the time of an `animation` shorthand that has no name */
+.pfx * { transform-box: fill-box; transform-origin: center; animation-duration: .8s; animation-timing-function: cubic-bezier(.2, .6, .4, 1); animation-fill-mode: both; }
+.pfx .wave { animation-name: pfx-wave; fill: none; }
+.pfx .spark { animation-name: pfx-spark; }
+.pfx .flash { animation-name: pfx-flash; animation-duration: .6s; }
+.pfx .note { animation-name: pfx-note; animation-duration: .9s; animation-timing-function: ease-out; }
+@keyframes pfx-wave { from { transform: scale(1); opacity: 1; } 65% { opacity: .85; } to { transform: scale(var(--sx), var(--sy)); opacity: 0; } }
+@keyframes pfx-spark { from { transform: none; opacity: 1; } 85% { opacity: 1; } to { transform: translate(var(--dx), var(--dy)) scale(.45); opacity: 0; } }
+@keyframes pfx-flash { from { transform: scale(.5); opacity: 1; } 55% { opacity: .85; } to { transform: scale(1.25); opacity: 0; } }
+@keyframes pfx-note { from { transform: scale(.3); opacity: 0; } 20% { transform: translate(calc(var(--dx) * .3), calc(var(--dy) * .2)) scale(1.1); opacity: 1; } 65% { opacity: 1; } to { transform: translate(var(--dx), var(--dy)) rotate(var(--turn)); opacity: 0; } }

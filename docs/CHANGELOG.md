@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.14.0
+- Teclas e Controle: efeito ao apertar (onda, faíscas, clarão ou notas musicais), com cor, cores variadas e tamanho. Funciona em qualquer visual, até no desenho enviado. Vem desligado.
+
 ## 0.13.0
 - O Kash Studio agora se chama Jamaica Studio, com logo, ícone e cores novas (verde, amarelo e preto). Os temas dos widgets não mudaram. Links, teclas e configurações salvas continuam valendo.
 

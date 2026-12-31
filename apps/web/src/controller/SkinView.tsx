@@ -1,4 +1,5 @@
 import { CONTROLLER_SKINS, type ControllerConfig, type ControllerSkin } from '@kash/contracts';
+import { PadFx } from './PadFx.tsx';
 import type { PadState } from './pad.ts';
 
 // Realistic controllers from github.com/e7d/gamepad-viewer (MIT, see skins/LICENSE). The geometry below is its CSS
@@ -84,5 +85,6 @@ export function SkinView({ skin, config, pad, className }: { skin: ControllerSki
         </svg>
       </g>;
     })}
+    <PadFx fx={config.fx} pad={pad} width={width} box={i => { const p = pieces.find(x => x.button === i); return p && [p.x, p.y, p.w, p.h]; }} />
   </svg>;
 }

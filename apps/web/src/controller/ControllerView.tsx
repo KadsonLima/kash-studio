@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CONTROLLER_CANVAS, type ControllerConfig, type ControllerModel } from '@kash/contracts';
 import type { PadState } from './pad.ts';
+import { PadFx } from './PadFx.tsx';
 import { ArtView } from './ArtView.tsx';
 import { SkinView } from './SkinView.tsx';
 
@@ -33,8 +34,8 @@ const Label = ({ x, y, size, color, children }: { x: number; y: number; size: nu
   <text x={x} y={y} fill={color} fontSize={size} fontWeight={700} fontFamily={FONT} textAnchor="middle" dominantBaseline="central">{children}</text>;
 
 export function ControllerView({ artSrc, ...p }: { config: ControllerConfig; pad: PadState; className?: string; artSrc?: string }) {
-  const { skin, art, opacity } = p.config;
-  if (skin === 'upload') return art && <ArtView art={art} src={artSrc} opacity={opacity} pad={p.pad} className={p.className} />;
+  const { skin, art, opacity, fx } = p.config;
+  if (skin === 'upload') return art && <ArtView art={art} fx={fx} src={artSrc} opacity={opacity} pad={p.pad} className={p.className} />;
   return skin === 'custom' ? <Drawing {...p} /> : <SkinView skin={skin} {...p} />;
 }
 
@@ -73,6 +74,14 @@ function Drawing({ config: c, pad, className }: { config: ControllerConfig; pad:
     </g>;
   };
 
+  const around = ([x, y]: Xy, r: number): [number, number, number, number] => [x - r, y - r, r * 2, r * 2];
+  const box = (i: number): [number, number, number, number] | undefined => {
+    if (i < 4) return around([L.face[0] + face[i][0], L.face[1] + face[i][1]], 18);
+    if (i >= 12 && i < 16) { const [dx, dy] = [[0, -1], [0, 1], [-1, 0], [1, 0]][i - 12]; return around([L.dpad[0] + dx * 22, L.dpad[1] + dy * 22], 13); }
+    return [[118, 55, 112, 24], [410, 55, 112, 24], [128, 8, 92, 40], [420, 8, 92, 40], around(L.menu[0], 11), around(L.menu[1], 11), around(L.left, 24), around(L.right, 24)][i - 4] as [number, number, number, number] | undefined
+      ?? (i === 16 ? around(L.home, 15) : c.model === 'playstation' ? [264, 104, 112, 66] : c.model === 'switch' ? [282, 163, 18, 18] : undefined);
+  };
+
   return <svg viewBox={`0 0 ${CONTROLLER_CANVAS.width} ${CONTROLLER_CANVAS.height}`} className={className} style={{ display: 'block', width: '100%', height: 'auto', opacity: c.opacity }} role="img" aria-label={`Controle ${c.model}`}>
     {trigger(6, 128, L.shoulders[2])}{trigger(7, 420, L.shoulders[3])}
     {shoulder(4, 118, L.shoulders[0])}{shoulder(5, 410, L.shoulders[1])}
@@ -92,5 +101,6 @@ function Drawing({ config: c, pad, className }: { config: ControllerConfig; pad:
     {c.model === 'playstation' && <rect x={264} y={104} width={112} height={66} rx={10} {...shape(on(17))} />}
     {c.model === 'switch' && <rect x={282} y={163} width={18} height={18} rx={4} {...shape(on(17))} />}
     <circle cx={L.home[0]} cy={L.home[1]} r={c.model === 'xbox' ? 17 : 12} {...shape(on(16))} />
+    <PadFx fx={c.fx} pad={pad} width={CONTROLLER_CANVAS.width} box={box} />
   </svg>;
 }

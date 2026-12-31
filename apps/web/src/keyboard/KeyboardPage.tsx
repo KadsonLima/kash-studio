@@ -5,6 +5,7 @@ import { api } from '../lib/api.ts';
 import { uploadSheet } from '../lib/pieces.ts';
 import { Button, Card, Field, PageHeader, Select, Spinner, Toggle, useAction } from '../shell/ui.tsx';
 import { CopyUrl } from '../shell/music.tsx';
+import { PressFxCard } from '../pressfx/PressFxCard.tsx';
 import { KeyArtCard } from './KeyArtCard.tsx';
 import { KeyboardView } from './KeyboardView.tsx';
 import { demoKeys, watchPageKeys } from './keys.ts';
@@ -69,6 +70,8 @@ export default function KeyboardPage() {
         <p className="mt-2 text-xs text-mute">O script lê só as teclas do jogo, não grava e não envia nada pela internet. Quem assiste vê as teclas que aparecem no widget, até quando você escreve no chat. Para mostrar só no jogo, escreva parte do nome da janela dele nas opções do script, por exemplo <b className="text-ink">FiveM</b>.</p>
         <Button className="mt-3" size="sm" variant="quiet" busy={busy === 'token'} onClick={() => confirm('Gerar uma URL nova? A atual para de funcionar no OBS.') && run('token', async () => setUrl((await api('/api/keyboard/token', { method: 'POST' })).overlayUrl), 'URL nova pronta. Cole no OBS.')}><RotateCcw size={14} />Gerar URL nova</Button>
       </Card>
+
+      <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect) setDemo(fx.effect !== 'none'); set({ fx }); }} note={`Com efeito, o desenho ganha uma folga em volta. No OBS, use ${size.width} × ${size.height} para as teclas ficarem do mesmo tamanho.`} />
 
       <KeyArtCard config={c} src={local?.url} onUse={() => set({ skin: 'upload' })} onClear={() => { setLocal(null); set({ skin: 'drawn', art: null }); }} onArt={(art, blob) => { setLocal({ blob, url: URL.createObjectURL(blob) }); set({ skin: 'upload', art }); }} />
 

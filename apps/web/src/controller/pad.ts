@@ -59,3 +59,9 @@ export function demoPad(ms: number): PadState {
   buttons[6] = round(Math.max(0, Math.sin(t * 0.9 + 2)));
   return { buttons, axes: [Math.cos(t * 1.6) * 0.9, Math.sin(t * 1.6) * 0.9, Math.sin(t * 1.1) * 0.8, Math.cos(t * 2.3) * 0.4].map(round) };
 }
+
+/** buttons counted as pressed, by number. A trigger resting half way must not fire again and again */
+export function pressedIn(before: ReadonlySet<string>, p: PadState): ReadonlySet<string> {
+  const now = p.buttons.flatMap((v, i) => (v > 0 && (i !== 6 && i !== 7 || v >= (before.has(String(i)) ? 0.1 : 0.3)) ? [String(i)] : []));
+  return now.length === before.size && now.every(i => before.has(i)) ? before : new Set(now);
+}

@@ -5,6 +5,7 @@ import { api } from '../lib/api.ts';
 import { uploadSheet } from '../lib/pieces.ts';
 import { Button, Card, Field, PageHeader, Pill, Select, Spinner, Toggle, useAction } from '../shell/ui.tsx';
 import { CopyUrl } from '../shell/music.tsx';
+import { PressFxCard } from '../pressfx/PressFxCard.tsx';
 import { ArtCard } from './ArtCard.tsx';
 import { ControllerView } from './ControllerView.tsx';
 import { EMPTY_PAD, demoPad, watchPad, type PadState } from './pad.ts';
@@ -69,6 +70,8 @@ export default function ControllerPage() {
           <Button variant="primary" onClick={publish} disabled={!dirty} busy={busy === 'save'}><Upload size={15} />{dirty ? 'Publicar' : 'Publicado'}</Button>
         </div>
       </section>
+
+      <PressFxCard fx={c.fx} onChange={fx => { if (fx.effect !== c.fx.effect && !info) setDemo(fx.effect !== 'none'); set({ fx }); }} />
 
       <Card title="Realistas">
         <div role="radiogroup" aria-label="Controles realistas" className="grid grid-cols-2 gap-2 sm:grid-cols-4">

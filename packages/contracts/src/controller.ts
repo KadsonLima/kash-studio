@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { NO_FX, PressFxSchema } from './pressFx.ts';
 import { THEMES, type ThemeId } from './themes.ts';
 
 // The controller widget: the overlay page reads the gamepad inside OBS, so button presses never reach the server.
@@ -65,6 +66,7 @@ export const ControllerConfigSchema = z.object({
   classicFace: z.boolean(),          // face buttons light up in the colours of the real controller
   showLabels: z.boolean(),
   glow: z.boolean(),
+  fx: PressFxSchema.default(NO_FX),
   opacity: z.number().min(0.2).max(1),
   deadzone: z.number().min(0).max(0.5),
   pad: z.number().int().min(-1).max(3),  // -1 = the last one touched
@@ -79,6 +81,6 @@ export function controllerColors(theme: ThemeId): ControllerConfig['colors'] {
 }
 
 export const DEFAULT_CONTROLLER: ControllerConfig = {
-  skin: 'custom', art: null, model: 'xbox', style: 'solid', colors: controllerColors('classic'), classicFace: false, showLabels: true, glow: true,
+  skin: 'custom', art: null, model: 'xbox', style: 'solid', colors: controllerColors('classic'), classicFace: false, showLabels: true, glow: true, fx: NO_FX,
   opacity: 1, deadzone: 0.08, pad: -1, hideAfterSec: 0,
 };
