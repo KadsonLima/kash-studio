@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.2
+- Conversa com o DJ por voz: 28 assuntos ("DJ, tudo bem?", "DJ, conta uma piada", "valeu, DJ") e mais falas em cada comando. Quando ele pergunta, dá para responder sem chamar de novo. Os textos das falas ficam em `apps/web/src/recorder/falas.json`.
+- Página Gravar voz: quem tem o papel Gravador de voz grava as falas do DJ no site, depois de autorizar o uso. Nada toca antes de um administrador ouvir, aprovar e liberar a voz em Administração.
+- Voz do DJ: o streamer escolhe quem é o DJ. As vozes ficam em `apps/web/src/assets/dj/<voz>/`; só aparecem no painel as que têm gravações.
+
 ## 0.20.1
 - Teclas com imagem: a letra pode ser arrastada para qualquer lugar da tecla, com tamanho e giro próprios em cada uma, 5 fontes e o efeito de letra cortada.
 - Com mais de um widget de música aberto no OBS, se o que toca travar, outro assume o som sozinho em cerca de 20 segundos, do mesmo ponto da música.

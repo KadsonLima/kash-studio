@@ -58,11 +58,16 @@ Todas as rotas abaixo (exceto as marcadas como públicas) agem **só sobre a con
 |---|---|---|
 | GET | `/api/dashboard` | Resumo do painel |
 | POST | `/api/music/unstick`: destrava o player (outro widget aberto assume, ou o único recarrega o vídeo); 409 sem widget aberto | |
-| POST | `/api/music/dj` `{ moment }`: o DJ responde a um comando de voz no widget, se estiver ligado | |
+| POST | `/api/music/dj` `{ moment }`: o DJ responde a um comando de voz ou a um papo no widget, se estiver ligado. Devolve `spoke` (falou) e `asks` (fez uma pergunta) | |
 | GET | `/api/integrations` · PUT `/api/integrations/twitch` `{ chatEnabled, chatReplies }` · POST `/api/integrations/twitch/disconnect` | |
 | DELETE | `/api/account` | `{ confirm: "<login>" }`. Apaga tudo e revoga o token da Twitch |
 | GET | `/api/system` | Público: manutenção e aviso global |
 | GET | `/api/health` | Público |
+| GET | `/api/dj/voices` | Vozes que o streamer pode escolher |
+| GET/POST | `/api/dj/mine` | Quem grava: suas gravações · `{ consent: true }` autoriza o uso (papel `recorder` ou `admin`) |
+| POST/GET/DELETE | `/api/dj/recordings/:line` (WAV, até 15 s) · `/api/dj/recordings/:id` | Gravar, ouvir e apagar. Só quem gravou; o admin também ouve |
+| GET | `/media/dj/:id` | Gravação aprovada de voz liberada (pública, usada pelo widget) |
+| GET/PATCH/DELETE | `/api/admin/dj-voices` · `/:id` `{ name?, description?, live?, approve?: [ids] }` · `/api/admin/dj-recordings/:id` | Só admin (auditado) |
 | GET | `/api/admin/overview` · `/api/admin/users?q=` | Só admin |
 | PATCH | `/api/admin/users/:id` | `{ blocked?, plan?, role? }` (auditado) |
 | PUT | `/api/admin/system` | `{ maintenance, announcement }` (auditado) |

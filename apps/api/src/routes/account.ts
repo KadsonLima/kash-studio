@@ -81,6 +81,7 @@ export function accountRoutes(app: FastifyInstance, ctx: AppCtx) {
     await rm(join(resolve(env.STORAGE_DIR), u.id), { recursive: true, force: true });
     await db.auditLog.create({ data: { actorId: null, action: 'account.delete', target: u.id } });
     runtimes.forget(u.id);
+    await ctx.djVoices.reload();
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });
@@ -121,8 +122,8 @@ export function accountRoutes(app: FastifyInstance, ctx: AppCtx) {
   app.patch('/api/admin/users/:id', async req => {
     const admin = requireAdmin(req);
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
-    const b = z.object({ blocked: z.boolean().optional(), plan: z.enum(['free', 'premium']).optional(), role: z.enum(['user', 'admin']).optional() }).parse(req.body);
-    if (id === admin.id && (b.blocked || b.role === 'user')) throw new HttpError(400, 'você não pode bloquear ou rebaixar a si mesmo');
+    const b = z.object({ blocked: z.boolean().optional(), plan: z.enum(['free', 'premium']).optional(), role: z.enum(['user', 'recorder', 'admin']).optional() }).parse(req.body);
+    if (id === admin.id && (b.blocked || (b.role && b.role !== 'admin'))) throw new HttpError(400, 'você não pode bloquear ou rebaixar a si mesmo');
     await db.user.update({ where: { id }, data: b });
     if (b.blocked) {
       await db.session.deleteMany({ where: { userId: id } });

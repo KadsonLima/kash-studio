@@ -35,6 +35,16 @@ export function afterWake(text: string, wake: string, messages: readonly VoiceMe
   return last;
 }
 
+/** "valeu, DJ": what came before the wake word, when nothing came after it */
+export function beforeWake(text: string, wake: string): string {
+  const words = split(text), name = split(wake).map(x => x.w).join(' ');
+  for (const form of HEARD[name] ?? [name]) {
+    const n = form.split(' ').length, at = words.length - n;
+    if (name && at > 0 && words.slice(at).map(x => x.w).join(' ') === form) return words.slice(0, at).map(x => x.raw).join(' ');
+  }
+  return '';
+}
+
 const FILLER = /^(?:(?:por favor|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
 const TAIL = /(?:\s+(?:por favor|ai|ae|pra mim|para mim|pra gente|para a gente|agora|no youtube))+$/;
 const NOT_A_NAME = /^(?:(?:a|essa|outra|uma|mais uma) )?(?:musica|proxima|outra|som|faixa|essa|ela)?(?: (?:musica|faixa))?$/;

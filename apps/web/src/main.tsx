@@ -30,6 +30,7 @@ const Integrations = p(() => import('./pages/Integrations.tsx'));
 const Setup = p(() => import('./pages/Setup.tsx'));
 const Settings = p(() => import('./pages/Settings.tsx'));
 const Admin = p(() => import('./pages/Admin.tsx'));
+const RecorderPage = p(() => import('./recorder/RecorderPage.tsx'));
 const NotFound = p(() => import('./pages/NotFound.tsx'));
 
 function App() {
@@ -61,6 +62,7 @@ function App() {
           <Route path="/assets" element={<Assets />} />
           <Route path="/integrations" element={<Integrations />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/gravar-voz" element={<RecorderPage />} />
           <Route path="/admin" element={<Admin />} />
         </Route>
         <Route path="*" element={<NotFound />} />

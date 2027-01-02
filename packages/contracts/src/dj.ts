@@ -1,25 +1,55 @@
 import { z } from 'zod';
 
-/** What the DJ can say, by moment. Each name is a recording in apps/web/src/assets/dj (<name>.webm); more than one = variety. */
+/** What the DJ can say, by moment. Each name is a recording of every voice (<name>.webm); more than one = variety. */
 export const DJ_LINES = {
   request: ['pedido-1', 'pedido-2', 'pedido-3', 'pedido-4', 'pedido-5'],
-  requestNow: ['tocando-ja'],
-  requestRefused: ['pedido-negado'],
-  skip: ['pular-1', 'pular-2', 'pular-3'],
-  back: ['voltar'],
-  pause: ['pausar'],
-  resume: ['continuar'],
-  volumeUp: ['volume-mais'],
-  volumeDown: ['volume-menos'],
-  block: ['bloquear'],
-  called: ['chamou'],
-  notUnderstood: ['nao-entendi'],
-  failed: ['erro'],
+  requestNow: ['tocando-ja', 'tocando-ja-2', 'tocando-ja-3'],
+  requestRefused: ['pedido-negado', 'pedido-negado-2', 'pedido-negado-3'],
+  skip: ['pular-1', 'pular-2', 'pular-3', 'pular-4', 'pular-5'],
+  back: ['voltar', 'voltar-2', 'voltar-3'],
+  pause: ['pausar', 'pausar-2', 'pausar-3'],
+  resume: ['continuar', 'continuar-2', 'continuar-3'],
+  volumeUp: ['volume-mais', 'volume-mais-2', 'volume-mais-3'],
+  volumeDown: ['volume-menos', 'volume-menos-2', 'volume-menos-3'],
+  block: ['bloquear', 'bloquear-2', 'bloquear-3'],
+  called: ['chamou', 'chamou-2', 'chamou-3', 'chamou-4'],
+  notUnderstood: ['nao-entendi', 'nao-entendi-2', 'nao-entendi-3', 'nao-entendi-4'],
+  failed: ['erro', 'erro-2', 'erro-3'],
   // one command right after the other
   manyRequests: ['pedidos-seguidos-1', 'pedidos-seguidos-2'],
   manySkips: ['pular-seguidos-1', 'pular-seguidos-2'],
   manyVolume: ['volume-seguidos'],
   many: ['seguidos-1', 'seguidos-2', 'seguidos-3', 'seguidos-4'],
+  // small talk
+  talkHello: ['oi-1', 'oi-2', 'oi-3'],
+  talkHow: ['tudo-bem-1', 'tudo-bem-2', 'tudo-bem-3'],
+  talkGood: ['to-bem-1', 'to-bem-2', 'to-bem-3'],
+  talkBad: ['to-mal-1', 'to-mal-2', 'to-mal-3'],
+  talkThanks: ['valeu-1', 'valeu-2', 'valeu-3'],
+  talkPraise: ['elogio-1', 'elogio-2', 'elogio-3'],
+  talkLove: ['te-amo-1', 'te-amo-2', 'te-amo-3'],
+  talkInsult: ['xingou-1', 'xingou-2', 'xingou-3', 'xingou-4'],
+  talkQuiet: ['quieto-1', 'quieto-2', 'quieto-3'],
+  talkJoke: ['piada-1', 'piada-2', 'piada-3', 'piada-4'],
+  talkBadJoke: ['sem-graca-1', 'sem-graca-2'],
+  talkWho: ['quem-e-1', 'quem-e-2', 'quem-e-3'],
+  talkAge: ['idade-1', 'idade-2'],
+  talkDoing: ['fazendo-1', 'fazendo-2', 'fazendo-3'],
+  talkSong: ['que-musica-1', 'que-musica-2'],
+  talkLikes: ['gostou-1', 'gostou-2', 'gostou-3'],
+  talkChat: ['salve-1', 'salve-2', 'salve-3'],
+  talkSing: ['canta-1', 'canta-2', 'canta-3'],
+  talkLost: ['perdi-1', 'perdi-2', 'perdi-3'],
+  talkWon: ['ganhei-1', 'ganhei-2', 'ganhei-3'],
+  talkFood: ['fome-1', 'fome-2'],
+  talkSleep: ['sono-1', 'sono-2'],
+  talkSorry: ['desculpa-1', 'desculpa-2'],
+  talkBye: ['tchau-1', 'tchau-2', 'tchau-3'],
+  talkSingle: ['namora-1', 'namora-2', 'namora-3'],
+  talkHuman: ['robo-1', 'robo-2'],
+  talkYes: ['sim-1', 'sim-2'],
+  talkNo: ['nao-1', 'nao-2'],
+  manyTalk: ['papo-1', 'papo-2'],
 } as const satisfies Record<string, readonly string[]>;
 export type DjMoment = keyof typeof DJ_LINES;
 
@@ -27,7 +57,24 @@ export type DjMoment = keyof typeof DJ_LINES;
 export const DJ_VOICE_MOMENTS = ['skip', 'back', 'pause', 'resume', 'volumeUp', 'volumeDown', 'block', 'called', 'notUnderstood', 'failed'] as const satisfies readonly DjMoment[];
 export type DjVoiceMoment = (typeof DJ_VOICE_MOMENTS)[number];
 
+/** what the streamer can chat about */
+export const DJ_TALK_MOMENTS = ['talkHello', 'talkHow', 'talkGood', 'talkBad', 'talkThanks', 'talkPraise', 'talkLove', 'talkInsult', 'talkQuiet', 'talkJoke', 'talkBadJoke', 'talkWho', 'talkAge', 'talkDoing', 'talkSong', 'talkLikes', 'talkChat', 'talkSing', 'talkLost', 'talkWon', 'talkFood', 'talkSleep', 'talkSorry', 'talkBye', 'talkSingle', 'talkHuman', 'talkYes', 'talkNo'] as const satisfies readonly DjMoment[];
+export type DjTalkMoment = (typeof DJ_TALK_MOMENTS)[number];
+/** lines that ask something back: the voice window waits for the answer without the wake word */
+export const DJ_ASKS: ReadonlySet<string> = new Set(['oi-1', 'oi-3', 'tudo-bem-1', 'tudo-bem-2', 'namora-2', 'namora-3']);
+
+/** who speaks. The recordings are in apps/web/src/assets/dj, one folder per voice; the panel offers only the voices that can speak */
+export const DJ_VOICES = { jamaica: { name: 'Jamaica', description: 'Zoeiro e sem paciência.' }, ana: { name: 'Ana Alice', description: 'Charmosa e provocante. Voz feita com IA.' } } as const;
+export type DjVoice = keyof typeof DJ_VOICES;
+/** the recordings that are there (a test compares them with the files) */
+export const DJ_BUILT_IN: Record<DjVoice, readonly string[]> = {
+  jamaica: ['bloquear', 'chamou', 'continuar', 'erro', 'nao-entendi', 'pausar', 'pedido-1', 'pedido-2', 'pedido-3', 'pedido-4', 'pedido-5', 'pedido-negado', 'pedidos-seguidos-1', 'pedidos-seguidos-2', 'pular-1', 'pular-2', 'pular-3', 'pular-seguidos-1', 'pular-seguidos-2', 'seguidos-1', 'seguidos-2', 'seguidos-3', 'seguidos-4', 'tocando-ja', 'voltar', 'volume-mais', 'volume-menos', 'volume-seguidos'],
+  ana: [],
+};
+/** a voice the streamer can choose: one of these, or one recorded on the site (its id is then a uuid) */
+export interface DjVoiceOption { id: string; name: string; description: string; lines: number }
+
 /** the DJ answers only the streamer's voice: with a busy chat he would never stop talking */
-export const DjSettingsSchema = z.object({ enabled: z.boolean(), volume: z.number().int().min(0).max(100) }).strict();
+export const DjSettingsSchema = z.object({ enabled: z.boolean(), volume: z.number().int().min(0).max(100), voice: z.string().regex(/^[a-z0-9-]{1,40}$/).default('jamaica') }).strict();
 export type DjSettings = z.infer<typeof DjSettingsSchema>;
-export const DEFAULT_DJ: DjSettings = { enabled: false, volume: 80 };
+export const DEFAULT_DJ: DjSettings = { enabled: false, volume: 80, voice: 'jamaica' };

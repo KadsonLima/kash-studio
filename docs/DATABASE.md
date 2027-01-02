@@ -4,7 +4,7 @@ PostgreSQL 16 via Prisma 6. Esquema: `apps/api/prisma/schema.prisma`. Migraçõe
 
 | Tabela | Para quê | Observações |
 |---|---|---|
-| `User` | Conta (vem do login Twitch) | `role` user/admin, `plan` free/premium, `blocked`. Apagar o usuário apaga tudo em cascata |
+| `User` | Conta (vem do login Twitch) | `role` user/recorder/admin, `plan` free/premium, `blocked`. Apagar o usuário apaga tudo em cascata |
 | `TwitchAccount` | Tokens OAuth do streamer | `accessTokenEnc`/`refreshTokenEnc` cifrados (AES-256-GCM, `ENCRYPTION_KEY`). `chatEnabled`, `chatReplies`, `status` |
 | `Session` | Sessões | `id` = SHA-256 do cookie; o valor bruto nunca é salvo. Expira em 30 dias |
 | `Channel` | Configurações + snapshot da fila | `settings` (JSON validado por `MusicSettingsSchema`, mesclado com os padrões na leitura), `state` (fila/atual/volume/ranking para sobreviver a reinício) |
@@ -13,6 +13,7 @@ PostgreSQL 16 via Prisma 6. Esquema: `apps/api/prisma/schema.prisma`. Migraçõe
 | `Asset` | Metadados de uploads | O arquivo fica em `STORAGE_DIR/<userId>/<id>` |
 | `Playlist` | Playlists do usuário (reserva) | `items` = `[{ videoId, title }]` |
 | `MusicEvent` | Log de tudo que acontece na fila | Base do histórico e das estatísticas. Índices por `(userId, at)` |
+| `DjVoice` / `DjRecording` | Voz do DJ gravada no site e suas falas | `live` = pode ser escolhida; `approved` por fala; arquivos em `<userId>/dj/` |
 | `AuditLog` | Ações de admin e exclusões de conta | |
 | `SystemSetting` | Manutenção e aviso global | |
 

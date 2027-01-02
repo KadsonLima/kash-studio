@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DjVoice } from './dj.ts';
 import type { WidgetDesign } from './design.ts';
 
 export type TrackSource = 'chat' | 'panel' | 'playlist' | 'fallback' | 'related';
@@ -60,7 +61,7 @@ export type ServerMessage =
   | { type: 'chat'; status: ChatStatus }  // dashboards only
   | { type: 'reply'; reply: ChatReply }   // dashboards only
   | { type: 'seek'; playId: number; position: number }
-  | { type: 'dj'; line: string; volume: number }  // only the overlay that plays the music
+  | { type: 'dj'; line: string; volume: number; voice: DjVoice; url: string | null }  // only the overlay that plays the music. url: a recording made on the site; null = one of `voice` that comes with the page
   | { type: 'revoked' };
 
 // the only things an overlay may tell the server; validated on every message

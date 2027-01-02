@@ -1,9 +1,9 @@
-import { afterAll, beforeAll, expect, it } from 'vitest';
-import { DJ_LINES } from '@kash/contracts';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { DJ_ASKS, DJ_LINES } from '@kash/contracts';
 import { login, setup, socket, tick, type Ctx } from './helpers.ts';
 
 let t: Ctx;
-beforeAll(async () => { t = await setup(); });
+beforeAll(async () => { t = await setup(); vi.spyOn(t.ctx.djVoices, 'lines').mockReturnValue(new Map(Object.values(DJ_LINES).flat().map(l => [l, null]))); });  // as if every voice had every line
 afterAll(async () => { await t.app.close(); await t.db.$disconnect(); });
 
 it('answers only the voice, only when turned on, only in the overlay that plays, and only for the owner', async () => {
@@ -13,25 +13,31 @@ it('answers only the voice, only when turned on, only in the overlay that plays,
   const mirror = socket(`${t.wsBase}/ws/overlay?token=${token}`); await mirror.next('hello', 20_000);
   const chat = (text: string) => a.post('/api/music/simulate', { login: 'fulano', roles: ['moderator'], text });
 
-  expect((await a.get('/api/music/settings')).body.dj).toEqual({ enabled: false, volume: 80 });
+  expect((await a.get('/api/music/settings')).body.dj).toEqual({ enabled: false, volume: 80, voice: 'jamaica' });
   await a.post('/api/music/dj', { moment: 'called' });
   await expect(player.next('dj', 800)).rejects.toThrow();
 
-  expect((await a.call('PATCH', '/api/music/settings', { dj: { enabled: true } })).body.dj).toEqual({ enabled: true, volume: 80 });
+  expect((await a.call('PATCH', '/api/music/settings', { dj: { enabled: true } })).body.dj).toEqual({ enabled: true, volume: 80, voice: 'jamaica' });
   await a.call('PATCH', '/api/music/settings', { dj: { volume: 40 } });
+  expect((await a.call('PATCH', '/api/music/settings', { dj: { voice: 'ana' } })).body.dj).toEqual({ enabled: true, volume: 40, voice: 'ana' });
   await chat('!sr https://youtu.be/vid00000001'); await chat('!pausar'); await chat('!continuar');
   await a.post('/api/music/request', { text: 'https://youtu.be/vid00000002' });  // typed on the panel
   await expect(player.next('dj', 800)).rejects.toThrow();
 
   await a.post('/api/music/request', { text: 'https://youtu.be/vid00000003', voice: true });
   const m = await player.next('dj', 20_000);
-  expect(DJ_LINES.request).toContain(m.line); expect(m.volume).toBe(40);
+  expect(DJ_LINES.request).toContain(m.line); expect(m).toMatchObject({ volume: 40, voice: 'ana' });
   await a.post('/api/music/dj', { moment: 'called' });
-  expect((await player.next('dj', 20_000)).line).toBe('chamou');
+  expect(DJ_LINES.called).toContain((await player.next('dj', 20_000)).line);
   await tick(300);
   await expect(mirror.next('dj', 300)).rejects.toThrow();
 
+  const how = await a.post('/api/music/dj', { moment: 'talkHow' }), said = (await player.next('dj', 20_000)).line;
+  expect(DJ_LINES.talkHow).toContain(said); expect(how.body).toEqual({ ok: true, spoke: true, asks: DJ_ASKS.has(said) });
+  await a.call('PATCH', '/api/music/settings', { dj: { enabled: false } });
+  expect((await a.post('/api/music/dj', { moment: 'talkHow' })).body).toEqual({ ok: true, spoke: false, asks: false });
   expect((await a.post('/api/music/dj', { moment: 'many' })).status).toBe(400);
   expect((await a.call('PATCH', '/api/music/settings', { dj: { volume: 400 } })).status).toBe(400);
+  expect((await a.call('PATCH', '/api/music/settings', { dj: { voice: 'outra' } })).status).toBe(400);
   expect((await fetch(`${t.base}/api/music/dj`, { method: 'POST', headers: { 'x-kash': '1', 'content-type': 'application/json' }, body: '{"moment":"called"}' })).status).toBe(401);
 });

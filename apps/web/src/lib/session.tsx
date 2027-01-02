@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import type { ChatReply, ChatStatus, PublicState, ServerMessage } from '@kash/contracts';
 import { api, ApiError } from './api.ts';
 
-export interface Me { id: string; login: string; displayName: string; avatarUrl: string | null; role: 'user' | 'admin'; plan: string }
+export interface Me { id: string; login: string; displayName: string; avatarUrl: string | null; role: 'user' | 'recorder' | 'admin'; plan: string }
 const SessionCtx = createContext<{ me: Me | null; loading: boolean; refresh: () => Promise<void> }>({ me: null, loading: true, refresh: async () => {} });
 export const useSession = () => useContext(SessionCtx);
 

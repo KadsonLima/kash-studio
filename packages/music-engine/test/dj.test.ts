@@ -21,8 +21,16 @@ it('complains when commands pile up, then goes back to normal', () => {
 
 it('talk is not one more command', () => {
   const dj = new Dj(() => 0);
-  for (let i = 0; i < 10; i++) expect(dj.pick('called')).toBe('chamou');
+  for (let i = 0; i < 10; i++) expect(DJ_LINES.called).toContain(dj.pick('called'));
   expect(DJ_LINES.skip).toContain(dj.pick('skip'));
+});
+
+it('notices when the streamer only wants to talk, and then answers normally again', () => {
+  let at = 0; const dj = new Dj(() => (at += 5000));
+  const said = Array.from({ length: 8 }, () => dj.pick('talkJoke'));
+  expect(said.map(l => (DJ_LINES.manyTalk as readonly string[]).includes(l))).toEqual([...Array(6).fill(false), true, false]);
+  const calm = new Dj(() => (at += 60_000));
+  for (let i = 0; i < 20; i++) expect(DJ_LINES.talkHow).toContain(calm.pick('talkHow'));
 });
 
 it('a song asked by voice is answered; the chat and the panel never are', async () => {

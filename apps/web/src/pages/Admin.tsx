@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { api } from '../lib/api.ts';
 import { useSession } from '../lib/session.tsx';
+import { VoicesAdmin } from '../recorder/VoicesAdmin.tsx';
 import { Button, Card, Input, PageHeader, Pill, Spinner, Toggle, useAction } from '../shell/ui.tsx';
 
 interface Overview {
@@ -53,11 +54,13 @@ export default function Admin() {
           <td className="text-mute">{new Date(u.createdAt).toLocaleDateString('pt-BR')}</td>
           <td className="text-mute">{new Date(u.lastLoginAt).toLocaleDateString('pt-BR')}</td>
           <td><select className="rounded bg-bg px-1 py-0.5" value={u.plan} aria-label="Plano" onChange={e => patch(u.id, { plan: e.target.value })}><option value="free">Gratuito</option><option value="premium">Premium</option></select></td>
-          <td><select className="rounded bg-bg px-1 py-0.5" value={u.role} aria-label="Papel" disabled={u.id === me.id} onChange={e => patch(u.id, { role: e.target.value })}><option value="user">Usuário</option><option value="admin">Admin</option></select></td>
+          <td><select className="rounded bg-bg px-1 py-0.5" value={u.role} aria-label="Papel" disabled={u.id === me.id} onChange={e => patch(u.id, { role: e.target.value })}><option value="user">Usuário</option><option value="recorder">Gravador de voz</option><option value="admin">Admin</option></select></td>
           <td className="text-right">{u.id !== me.id && <Button size="sm" variant={u.blocked ? 'ghost' : 'danger'} onClick={() => confirm(`${u.blocked ? 'Desbloquear' : 'Bloquear'} ${u.login}?`) && patch(u.id, { blocked: !u.blocked })}>{u.blocked ? 'Desbloquear' : 'Bloquear'}</Button>}</td>
         </tr>)}</tbody>
       </table></div>
     </Card>
+
+    <VoicesAdmin />
 
     <Card className="mt-6" title="Auditoria">
       <ul className="max-h-72 space-y-1 overflow-y-auto text-sm">{o.audit.map(a => <li key={a.id} className="flex gap-3"><span className="w-36 shrink-0 text-xs text-mute">{new Date(a.at).toLocaleString('pt-BR')}</span><span>{a.action}</span><span className="truncate text-xs text-mute">{a.target}</span></li>)}</ul>

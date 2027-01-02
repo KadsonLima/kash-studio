@@ -81,6 +81,19 @@ it('the DJ answers what was done, being called, and not understanding; never the
   expect(spoken.sort()).toEqual(['called', 'notUnderstood', 'pause', 'skip']);
 });
 
+it('talks: after the name, before it, and answering his question without it; the rest of the talk is ignored', async () => {
+  mock();
+  let asks = true;
+  const was = fetch; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => (u === '/api/music/dj' ? (spoken.push(JSON.parse(o.body).moment), new Response(JSON.stringify({ spoke: true, asks }))) : was(u, o))));
+  const now = Date.now();
+  hear(['tudo bem'], now); hear(['sim'], now); await settle(); expect(spoken).toEqual([]);
+  hear(['DJ, tudo bem?'], now); await settle();
+  asks = false;
+  hear(['o cara passou ali'], now + 1000); hear(['tudo ótimo'], now + 2000); await settle();
+  hear(['sim'], now + 3000); hear(['valeu DJ'], now + 4000); hear(['DJ para de falar'], now + 5000); await settle();
+  expect(spoken).toEqual(['talkHow', 'talkGood', 'talkThanks', 'talkQuiet']); expect(calls).toEqual([]);
+});
+
 it('uses the first guess that makes sense', async () => {
   mock();
   hear(['de já pulha', 'DJ pula']); await settle();

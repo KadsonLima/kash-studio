@@ -14,7 +14,7 @@ model User {
   login       String   @unique
   displayName String
   avatarUrl   String?
-  role        String   @default("user") // user | admin
+  role        String   @default("user") // user | recorder (records voices for the DJ) | admin
   plan        String   @default("free") // see src/plans.ts
   blocked     Boolean  @default(false)
   createdAt   DateTime @default(now())
@@ -28,6 +28,7 @@ model User {
   assets    Asset[]
   playlists Playlist[]
   events    MusicEvent[]
+  djVoice   DjVoice?
 }
 
 // OAuth tokens, AES-256-GCM encrypted with ENCRYPTION_KEY (never sent to any client)
@@ -106,6 +107,33 @@ model Asset {
   createdAt  DateTime @default(now())
 
   @@index([userId])
+}
+
+// a voice for the DJ recorded on the site. `base` completes a voice that comes with it instead of being a new one
+model DjVoice {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  description String   @default("")
+  base        String?  @unique
+  live        Boolean  @default(false) // streamers can choose it
+  consentAt   DateTime @default(now()) // when the person agreed to the use of the voice
+
+  recordings DjRecording[]
+}
+
+// one line (DJ_LINES). A new take waits beside the approved one until an admin approves it. File: <userId>/dj/<id>.wav
+model DjRecording {
+  id        String   @id @default(uuid())
+  voiceId   String
+  voice     DjVoice  @relation(fields: [voiceId], references: [id], onDelete: Cascade)
+  line      String
+  approved  Boolean  @default(false)
+  size      Int
+  createdAt DateTime @default(now())
+
+  @@unique([voiceId, line, approved])
 }
 
 model Playlist {

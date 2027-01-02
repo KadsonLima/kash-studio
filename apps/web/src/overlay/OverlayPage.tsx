@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { SHORTCUTS, type Shortcut } from '@kash/contracts';
-import type { Notice, PlayerMessage, PublicState, ServerMessage, WidgetDesign } from '@kash/contracts';
+import type { DjVoice, Notice, PlayerMessage, PublicState, ServerMessage, WidgetDesign } from '@kash/contracts';
 import { djLine } from './dj.ts';
 import { WidgetCanvas, type Progress } from '../widget/Renderer.tsx';
 
@@ -80,7 +80,7 @@ export default function OverlayPage() {
         else if (m.type === 'role') { if (m.position && stateRef.current) resume.current = { playId: stateRef.current.playId, position: m.position }; setRole(m.role); }
         else if (m.type === 'progress') setProgress({ position: m.position, duration: m.duration });
         else if (m.type === 'seek' && m.playId === loaded.current.playId) player.current?.seekTo?.(m.position, true);
-        else if (m.type === 'dj') speak(m.line, m.volume);
+        else if (m.type === 'dj') speak(m.url ?? djLine(m.line, m.voice), m.volume);
         else if (m.type === 'notice') { setNotices(n => [...n.slice(-2), m.notice]); setTimeout(() => setNotices(n => n.filter(x => x.id !== m.notice.id)), 5200); }
         else if (m.type === 'revoked') { stop = true; setStatus('revoked'); }
       };
@@ -100,9 +100,8 @@ export default function OverlayPage() {
 
   // the music goes down while the DJ talks, and always comes back: at the end, on error, or if the line is cut by another
   const level = () => { const s = stateRef.current; if (s) player.current?.setVolume?.(dj.current && !dj.current.paused ? Math.round(s.volume * DUCK) : s.volume); };
-  const speak = (line: string, volume: number) => {
+  const speak = (url: string | null, volume: number) => {
     dj.current?.pause();
-    const url = djLine(line);
     if (!url) { dj.current = null; return level(); }
     const a = dj.current = new Audio(url);
     a.volume = volume / 100;

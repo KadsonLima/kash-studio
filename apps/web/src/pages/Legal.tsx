@@ -9,6 +9,7 @@ const PRIVACY: [string, string][] = [
   ['Mensagens do chat', 'Lemos as mensagens do seu canal para reconhecer comandos. Mensagens que não são comandos não são guardadas.'],
   ['Serviços de terceiros', 'YouTube (player e busca), Spotify (nome da faixa) e lrclib.net (letras, se você ligar). Cada um segue a própria política de privacidade.'],
   ['Comandos de voz', 'Só funcionam se você ligar o microfone. Quem transforma a fala em texto é o navegador; o Chrome usa o serviço de voz do Google. O Jamaica Studio não recebe nem guarda o áudio, só o comando.'],
+  ['Gravação de voz para o DJ', 'Só para quem foi convidado a gravar e autorizou. Guardamos as falas gravadas; as aprovadas podem ser usadas por qualquer streamer do site. Quem gravou pode apagar cada uma na página Gravar voz, e apagar a conta apaga todas.'],
   ['Exclusão', 'Em Configurações você apaga sua conta e tudo o que está ligado a ela, de uma vez.'],
 ];
 const TERMS: [string, string][] = [

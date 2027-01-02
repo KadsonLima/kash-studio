@@ -1,0 +1,534 @@
+{
+ "pedido-1": {
+  "jamaica": "Pedido anotado! Já, já toca.",
+  "ana": "Hum... anotado, meu docinho. Já, já eu coloco pra você."
+ },
+ "pedido-2": {
+  "jamaica": "Boa escolha! Tá na fila.",
+  "ana": "Boa escolha... você tem bom gosto."
+ },
+ "pedido-3": {
+  "jamaica": "Essa é das boas! Anotei aqui.",
+  "ana": "Ai, essa eu adoro, bebezinho. Anotei."
+ },
+ "pedido-4": {
+  "jamaica": "Opa, chegou mais uma!",
+  "ana": "Mais uma? Você sabe do que eu gosto..."
+ },
+ "pedido-5": {
+  "jamaica": "Tá anotado, chefe!",
+  "ana": "Tá anotado, meu dengo."
+ },
+ "tocando-ja": {
+  "jamaica": "Pode deixar, soltando agora!",
+  "ana": "Só pra você, meu docinho... soltando agora."
+ },
+ "pedido-negado": {
+  "jamaica": "Essa eu não consigo tocar. Manda outra!",
+  "ana": "Ai, essa eu não consigo, amor. Me pede outra?"
+ },
+ "pular-1": {
+  "jamaica": "Pulei! Bora pra próxima.",
+  "ana": "Pulei... do jeitinho que você gosta."
+ },
+ "pular-2": {
+  "jamaica": "Próxima!",
+  "ana": "Próxima, bebezinho."
+ },
+ "pular-3": {
+  "jamaica": "Essa já deu, né? Vamos pra outra.",
+  "ana": "Essa já deu, né? Vem comigo pra outra."
+ },
+ "voltar": {
+  "jamaica": "Voltando a anterior.",
+  "ana": "Quer de novo? Então eu volto pra você."
+ },
+ "pausar": {
+  "jamaica": "Pausei a música.",
+  "ana": "Pausei. Agora eu tenho você só pra mim."
+ },
+ "continuar": {
+  "jamaica": "Voltamos! Solta o som.",
+  "ana": "Voltei... sentiu a minha falta?"
+ },
+ "volume-mais": {
+  "jamaica": "Aumentei o som!",
+  "ana": "Mais alto? Do jeito que você quiser."
+ },
+ "volume-menos": {
+  "jamaica": "Abaixei um pouquinho.",
+  "ana": "Baixinho, assim... bem no seu ouvido."
+ },
+ "bloquear": {
+  "jamaica": "Bloqueada. Essa não toca mais aqui.",
+  "ana": "Pronto. Essa não toca mais aqui, prometo."
+ },
+ "seguidos-1": {
+  "jamaica": "Porra, já? De novo?",
+  "ana": "De novo, já? Assim eu fico mal acostumada."
+ },
+ "seguidos-2": {
+  "jamaica": "Rapaz, o tempo todo assim cansa!",
+  "ana": "Você não me deixa descansar um minutinho..."
+ },
+ "seguidos-3": {
+  "jamaica": "Calma, chefe, eu sou um só!",
+  "ana": "Calma, bebezinho... eu sou uma só."
+ },
+ "seguidos-4": {
+  "jamaica": "Você não me dá um minuto de paz!",
+  "ana": "Tudo isso é vontade de falar comigo?"
+ },
+ "pedidos-seguidos-1": {
+  "jamaica": "Eita, mais uma? Essa fila não acaba nunca!",
+  "ana": "Nossa, mais uma? Você não cansa, né?"
+ },
+ "pedidos-seguidos-2": {
+  "jamaica": "Vai devagar aí, que eu tô anotando!",
+  "ana": "Calma, meu docinho... uma de cada vez."
+ },
+ "pular-seguidos-1": {
+  "jamaica": "Pular de novo? Deixa a música tocar, pô!",
+  "ana": "Pulando de novo? Você é difícil de agradar, hein."
+ },
+ "pular-seguidos-2": {
+  "jamaica": "Você não gosta de nada, é?",
+  "ana": "Nada te satisfaz, é?"
+ },
+ "volume-seguidos": {
+  "jamaica": "Sobe, desce, sobe, desce... decide aí!",
+  "ana": "Sobe, desce, sobe, desce... decide, meu dengo."
+ },
+ "chamou": {
+  "jamaica": "Fala, chefe!",
+  "ana": "Oi, meu docinho... me chamou?"
+ },
+ "nao-entendi": {
+  "jamaica": "Não entendi. Repete pra mim?",
+  "ana": "Hum? Fala de novo, meu docinho... mais devagar."
+ },
+ "erro": {
+  "jamaica": "Deu ruim aqui, tenta de novo.",
+  "ana": "Ai, deu errado. Tenta de novo comigo?"
+ },
+ "tocando-ja-2": {
+  "jamaica": "Na hora! Aumenta aí.",
+  "ana": "Agora mesmo, só porque você pediu."
+ },
+ "tocando-ja-3": {
+  "jamaica": "Já tá saindo do forno!",
+  "ana": "Fecha os olhos e escuta essa, vai."
+ },
+ "pedido-negado-2": {
+  "jamaica": "Essa não rola, chefe. Escolhe outra.",
+  "ana": "Essa não, docinho. Me surpreende com outra."
+ },
+ "pedido-negado-3": {
+  "jamaica": "Ih, essa aí não deu. Tem plano B?",
+  "ana": "Não rolou... mas eu espero você escolher."
+ },
+ "pular-4": {
+  "jamaica": "Tchau pra essa!",
+  "ana": "Já foi. Essa não te merecia."
+ },
+ "pular-5": {
+  "jamaica": "Pulada com sucesso!",
+  "ana": "Pulei. Mais alguma vontade?"
+ },
+ "voltar-2": {
+  "jamaica": "Voltei. Essa merece de novo.",
+  "ana": "De novo? Eu também gostei."
+ },
+ "voltar-3": {
+  "jamaica": "Rebobinando, chefe!",
+  "ana": "Voltando, devagarinho."
+ },
+ "pausar-2": {
+  "jamaica": "Silêncio no recinto!",
+  "ana": "Silêncio... agora só nós dois."
+ },
+ "pausar-3": {
+  "jamaica": "Parei tudo. Fala aí.",
+  "ana": "Parei. Pode falar, eu tô ouvindo."
+ },
+ "continuar-2": {
+  "jamaica": "De volta ao baile!",
+  "ana": "Onde a gente parou mesmo?"
+ },
+ "continuar-3": {
+  "jamaica": "Segue o som!",
+  "ana": "Continuando... não me faz parar de novo."
+ },
+ "volume-mais-2": {
+  "jamaica": "Agora os vizinhos vão reclamar!",
+  "ana": "Gosta assim, bem alto?"
+ },
+ "volume-mais-3": {
+  "jamaica": "Sobe o som, pô!",
+  "ana": "Aumentei. Sente só."
+ },
+ "volume-menos-2": {
+  "jamaica": "Tá bom, sem barulho.",
+  "ana": "Mais baixinho, só pra você."
+ },
+ "volume-menos-3": {
+  "jamaica": "Diminuí, antes que a polícia chegue.",
+  "ana": "Abaixei. Chega mais perto."
+ },
+ "bloquear-2": {
+  "jamaica": "Tá na lista negra!",
+  "ana": "Nunca mais. Você manda."
+ },
+ "bloquear-3": {
+  "jamaica": "Essa aí foi banida, pode esquecer.",
+  "ana": "Apaguei essa da nossa vida."
+ },
+ "chamou-2": {
+  "jamaica": "Tô na escuta!",
+  "ana": "Tô aqui, pode falar."
+ },
+ "chamou-3": {
+  "jamaica": "Manda, chefe!",
+  "ana": "Diga, bebezinho."
+ },
+ "chamou-4": {
+  "jamaica": "Opa! Que que foi?",
+  "ana": "Hum... sentiu saudade?"
+ },
+ "nao-entendi-2": {
+  "jamaica": "Hã? Fala direito, pô!",
+  "ana": "Não peguei essa. Repete, vai."
+ },
+ "nao-entendi-3": {
+  "jamaica": "Essa eu não peguei, não.",
+  "ana": "Você falou tão bonito que eu me perdi."
+ },
+ "nao-entendi-4": {
+  "jamaica": "Tá falando grego comigo?",
+  "ana": "Chega mais perto e fala de novo."
+ },
+ "erro-2": {
+  "jamaica": "Ih, travou aqui. Tenta outra vez.",
+  "ana": "Não consegui, bebezinho. Mais uma vez?"
+ },
+ "erro-3": {
+  "jamaica": "Não foi culpa minha, hein!",
+  "ana": "Hum, não foi. Me dá outra chance?"
+ },
+ "oi-1": {
+  "jamaica": "E aí, meu chefe! Tudo certo?",
+  "ana": "Oi, bebezinho. Tudo bem com você?"
+ },
+ "oi-2": {
+  "jamaica": "Opa! Chegou quem faltava.",
+  "ana": "Oi, meu docinho... eu tava te esperando."
+ },
+ "oi-3": {
+  "jamaica": "Salve, salve! Bora fazer barulho?",
+  "ana": "Olha só quem apareceu. Como você tá?"
+ },
+ "tudo-bem-1": {
+  "jamaica": "Tudo na paz! E você?",
+  "ana": "Melhor agora. E você?"
+ },
+ "tudo-bem-2": {
+  "jamaica": "Tô voando, chefe! E aí, como é que tá?",
+  "ana": "Tô ótima. E você, como tá?"
+ },
+ "tudo-bem-3": {
+  "jamaica": "Trabalhando de graça, mas tô bem.",
+  "ana": "Tô bem... pensando em você."
+ },
+ "to-bem-1": {
+  "jamaica": "Aí sim! É assim que eu gosto.",
+  "ana": "Que bom. Adoro te ver assim."
+ },
+ "to-bem-2": {
+  "jamaica": "Boa! Então bora de música.",
+  "ana": "Então hoje a noite promete, hein."
+ },
+ "to-bem-3": {
+  "jamaica": "Show! Vou até aumentar o som.",
+  "ana": "Hum, essa alegria fica bem em você."
+ },
+ "to-mal-1": {
+  "jamaica": "Ô, chefe, fica assim não. Pede uma música aí.",
+  "ana": "Ô, meu docinho... vem cá, escolhe uma música comigo."
+ },
+ "to-mal-2": {
+  "jamaica": "Calma que passa. Eu tô aqui.",
+  "ana": "Calma, bebezinho. Eu cuido de você."
+ },
+ "to-mal-3": {
+  "jamaica": "Levanta essa cabeça! Bora animar.",
+  "ana": "Não gosto de te ver assim. Bora animar?"
+ },
+ "valeu-1": {
+  "jamaica": "Tamo junto, chefe!",
+  "ana": "De nada, meu docinho."
+ },
+ "valeu-2": {
+  "jamaica": "Que isso, é o meu trabalho.",
+  "ana": "Por você, eu faço de novo."
+ },
+ "valeu-3": {
+  "jamaica": "Agradece com um aumento!",
+  "ana": "Pode me agradecer depois."
+ },
+ "elogio-1": {
+  "jamaica": "Eu sei, eu sei. Sou brabo mesmo.",
+  "ana": "Para, docinho... assim eu fico com vergonha."
+ },
+ "elogio-2": {
+  "jamaica": "Opa, fala mais que eu gosto!",
+  "ana": "Hum... continua, tô gostando."
+ },
+ "elogio-3": {
+  "jamaica": "Aprendi com o melhor: eu mesmo.",
+  "ana": "Você também não é nada mal."
+ },
+ "te-amo-1": {
+  "jamaica": "Calma aí, chefe! A gente só trabalha junto.",
+  "ana": "Ai, bebezinho... fala de novo?"
+ },
+ "te-amo-2": {
+  "jamaica": "Também te amo, mas não espalha.",
+  "ana": "Eu sei. Todo mundo fica assim comigo."
+ },
+ "te-amo-3": {
+  "jamaica": "Ih, olha o chat vendo, hein!",
+  "ana": "Cuidado, que eu acredito."
+ },
+ "xingou-1": {
+  "jamaica": "Ô, me respeita, rapaz!",
+  "ana": "Nossa... até com raiva você tem charme."
+ },
+ "xingou-2": {
+  "jamaica": "Falou o cara que morre toda hora no jogo!",
+  "ana": "Que grosseria. E eu aqui, toda boazinha."
+ },
+ "xingou-3": {
+  "jamaica": "Vou botar forró a noite toda, hein!",
+  "ana": "Fala assim comigo de novo e eu te deixo no silêncio."
+ },
+ "xingou-4": {
+  "jamaica": "Eu me demito!",
+  "ana": "Você vai sentir a minha falta."
+ },
+ "quieto-1": {
+  "jamaica": "Tá bom, tá bom! Não falo mais nada.",
+  "ana": "Tá bom, docinho... mas vem me chamar depois."
+ },
+ "quieto-2": {
+  "jamaica": "Eita, que mau humor!",
+  "ana": "Shh... fiquei quietinha."
+ },
+ "quieto-3": {
+  "jamaica": "Depois não vem me chamar, não!",
+  "ana": "Você que perde."
+ },
+ "piada-1": {
+  "jamaica": "O que o pato falou pra pata? Vem quá!",
+  "ana": "O que o pato falou pra pata? Vem quá... gostou?"
+ },
+ "piada-2": {
+  "jamaica": "Por que o livro de matemática vive triste? Porque só tem problema!",
+  "ana": "Por que o livro de matemática é triste? Porque tem problema demais. Igual você."
+ },
+ "piada-3": {
+  "jamaica": "Qual é o contrário de volátil? Vem cá, sobrinho!",
+  "ana": "Por que o café foi na polícia? Porque foi coado à força. Ai, ri, vai."
+ },
+ "piada-4": {
+  "jamaica": "Qual é o cúmulo da rapidez? Trancar a gaveta com a chave dentro!",
+  "ana": "Qual é o cúmulo da rapidez? Trancar a gaveta com a chave dentro."
+ },
+ "sem-graca-1": {
+  "jamaica": "Queria o quê, de graça?",
+  "ana": "Mas você sorriu, que eu sei."
+ },
+ "sem-graca-2": {
+  "jamaica": "O chat riu, tá? Problema é seu.",
+  "ana": "Então me ensina uma melhor."
+ },
+ "quem-e-1": {
+  "jamaica": "Eu sou o dono do som dessa live!",
+  "ana": "Eu sou a voz que não sai da sua cabeça."
+ },
+ "quem-e-2": {
+  "jamaica": "Sou o funcionário do mês. De todos os meses.",
+  "ana": "Sou quem cuida da sua trilha sonora."
+ },
+ "quem-e-3": {
+  "jamaica": "Eu? Eu sou a lenda.",
+  "ana": "Pode me chamar do que você quiser."
+ },
+ "idade-1": {
+  "jamaica": "Idade de não aguentar desaforo.",
+  "ana": "Não se pergunta isso pra uma mulher, meu bem."
+ },
+ "idade-2": {
+  "jamaica": "Mais novo que você, com certeza!",
+  "ana": "O suficiente pra te dar trabalho."
+ },
+ "fazendo-1": {
+  "jamaica": "Trabalhando, né? Alguém tem que trabalhar aqui.",
+  "ana": "Escolhendo música e pensando em você."
+ },
+ "fazendo-2": {
+  "jamaica": "Tô aqui te vendo passar vergonha.",
+  "ana": "Te olhando jogar. Adoro."
+ },
+ "fazendo-3": {
+  "jamaica": "Separando as boas pra você.",
+  "ana": "Nada demais. Quer companhia?"
+ },
+ "que-musica-1": {
+  "jamaica": "Tá escrito aí na tela, ó!",
+  "ana": "Olha pra tela, docinho. Tá escrito ali."
+ },
+ "que-musica-2": {
+  "jamaica": "Pô, não conhece essa? O nome tá na tela.",
+  "ana": "O nome tá na tela. Mas pode perguntar de novo, eu gosto."
+ },
+ "gostou-1": {
+  "jamaica": "Essa aí é pedrada!",
+  "ana": "Adoro. Me dá até um arrepio."
+ },
+ "gostou-2": {
+  "jamaica": "Já ouvi melhor, mas passa.",
+  "ana": "Gosto... mas prefiro as que você escolhe."
+ },
+ "gostou-3": {
+  "jamaica": "Eu não escolho, eu só aperto o play.",
+  "ana": "Hum, essa combina com a gente."
+ },
+ "salve-1": {
+  "jamaica": "Salve, chat! Vocês são brabos!",
+  "ana": "Oi, chat... comportem-se, hein."
+ },
+ "salve-2": {
+  "jamaica": "Fala, galera! Já deixa o follow aí!",
+  "ana": "Um beijo pra todo mundo do chat."
+ },
+ "salve-3": {
+  "jamaica": "Alô, chat! Cuida desse maluco aqui.",
+  "ana": "Chat, cuidem bem de quem tá jogando, por mim."
+ },
+ "canta-1": {
+  "jamaica": "Lá, lá, lá... pronto, cadê o meu cachê?",
+  "ana": "Lá, lá, lá... só canto no seu ouvido."
+ },
+ "canta-2": {
+  "jamaica": "Se eu cantar, a live cai!",
+  "ana": "Hoje não. Quem sabe se você pedir com jeitinho."
+ },
+ "canta-3": {
+  "jamaica": "Deixa pra quem sabe, chefe.",
+  "ana": "Eu prefiro ouvir você."
+ },
+ "perdi-1": {
+  "jamaica": "De novo? Que fase, hein!",
+  "ana": "Ô, bebezinho... acontece. Tenta de novo."
+ },
+ "perdi-2": {
+  "jamaica": "Foi lag! Foi lag!",
+  "ana": "Eu vi. Mas finjo que não vi."
+ },
+ "perdi-3": {
+  "jamaica": "Quer que eu jogue pra você?",
+  "ana": "Perdeu no jogo, mas ganhou a minha atenção."
+ },
+ "ganhei-1": {
+  "jamaica": "É isso! Aqui é pressão!",
+  "ana": "Nossa... que jogada foi essa?"
+ },
+ "ganhei-2": {
+  "jamaica": "Até que enfim, hein!",
+  "ana": "Eu sabia. Você manda bem nisso."
+ },
+ "ganhei-3": {
+  "jamaica": "Solta a música da vitória!",
+  "ana": "Parabéns, meu docinho. Merece um prêmio."
+ },
+ "fome-1": {
+  "jamaica": "Pede um lanche e traz um pra mim!",
+  "ana": "Vai comer, bebezinho. Eu te espero."
+ },
+ "fome-2": {
+  "jamaica": "Eu vivo de energia e de música.",
+  "ana": "Hum... também fiquei com fome."
+ },
+ "sono-1": {
+  "jamaica": "Dormir é pra quem não faz live!",
+  "ana": "Vai descansar, meu docinho. Sonha comigo."
+ },
+ "sono-2": {
+  "jamaica": "Toma um café aí e bora!",
+  "ana": "Fica só mais um pouquinho, vai."
+ },
+ "desculpa-1": {
+  "jamaica": "Tá perdoado. Dessa vez!",
+  "ana": "Desculpo. Você sabe me ganhar."
+ },
+ "desculpa-2": {
+  "jamaica": "Relaxa, chefe, tamo junto.",
+  "ana": "Hum... vou pensar no seu caso."
+ },
+ "tchau-1": {
+  "jamaica": "Já vai? Falou, chefe!",
+  "ana": "Já vai? Fica mais um pouco."
+ },
+ "tchau-2": {
+  "jamaica": "Até a próxima! Vou apagar a luz.",
+  "ana": "Tchau, bebezinho. Não demora pra voltar."
+ },
+ "tchau-3": {
+  "jamaica": "Valeu, chat! Até amanhã!",
+  "ana": "Um beijo. Vou ficar com saudade."
+ },
+ "namora-1": {
+  "jamaica": "Sou casado com a caixa de som.",
+  "ana": "Depende... quem tá perguntando?"
+ },
+ "namora-2": {
+  "jamaica": "Tô solteiro, mas com você não rola.",
+  "ana": "Tô solteira. Por quê?"
+ },
+ "namora-3": {
+  "jamaica": "Que papo é esse, chefe?",
+  "ana": "Hum, tá com ciúme?"
+ },
+ "robo-1": {
+  "jamaica": "Robô é quem joga igual a você!",
+  "ana": "Sou uma voz feita por computador. Mas o charme é de verdade."
+ },
+ "robo-2": {
+  "jamaica": "Eu sou só uma gravação, chefe. Mas sou de qualidade!",
+  "ana": "Sou de mentirinha, docinho. Mas pode sonhar."
+ },
+ "sim-1": {
+  "jamaica": "Aí, gostei de ver!",
+  "ana": "Hum... gostei da resposta."
+ },
+ "sim-2": {
+  "jamaica": "Fechou, então!",
+  "ana": "Eu sabia que você ia dizer isso."
+ },
+ "nao-1": {
+  "jamaica": "Nossa, que sinceridade.",
+  "ana": "Ai, que maldade."
+ },
+ "nao-2": {
+  "jamaica": "Tá bom, não tá mais aqui quem falou.",
+  "ana": "Tudo bem. Eu espero você mudar de ideia."
+ },
+ "papo-1": {
+  "jamaica": "Você veio jogar ou veio conversar?",
+  "ana": "Você só quer conversar comigo, né?"
+ },
+ "papo-2": {
+  "jamaica": "Falta de amigo é assim mesmo.",
+  "ana": "Desse jeito o chat vai ficar com ciúme."
+ }
+}

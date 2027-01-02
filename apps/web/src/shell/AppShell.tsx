@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, ListMusic, Brush, Palette, ListVideo, TerminalSquare, ShieldCheck, Images, BarChart3, Plug, MonitorPlay, Settings, Crown, PanelLeftClose, PanelLeftOpen, LogOut, Menu, X, Gamepad2, Keyboard, Clapperboard } from 'lucide-react';
+import { LayoutDashboard, ListMusic, Brush, Palette, ListVideo, TerminalSquare, ShieldCheck, Images, BarChart3, Plug, MonitorPlay, Settings, Crown, PanelLeftClose, PanelLeftOpen, LogOut, Menu, X, Gamepad2, Keyboard, Clapperboard, Mic } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { LiveProvider, useLive, useSession } from '../lib/session.tsx';
 import { Logo } from './Logo.tsx';
@@ -51,7 +51,7 @@ function Shell() {
   const editor = loc.pathname.startsWith('/music/editor');
 
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
-  const items = [...NAV, ...(me?.role === 'admin' ? [{ group: 'Plataforma', items: [{ to: '/admin', label: 'Administração', icon: Crown }] }] : [])];
+  const items = [...NAV, ...(me?.role === 'recorder' || me?.role === 'admin' ? [{ group: 'DJ', items: [{ to: '/gravar-voz', label: 'Gravar voz', icon: Mic }] }] : []), ...(me?.role === 'admin' ? [{ group: 'Plataforma', items: [{ to: '/admin', label: 'Administração', icon: Crown }] }] : [])];
 
   const rail = (wide: boolean) => <nav className="flex h-full flex-col gap-1 overflow-y-auto px-2.5 py-3" aria-label="Navegação principal">
     {items.map(g => <div key={g.group ?? 'top'} className="mb-2">

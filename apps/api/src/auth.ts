@@ -109,6 +109,11 @@ export function requireUser(req: FastifyRequest): User {
   if (!req.user) throw new HttpError(401, 'faça login');
   return req.user;
 }
+export function requireRecorder(req: FastifyRequest): User {
+  const u = requireUser(req);
+  if (u.role !== 'recorder' && u.role !== 'admin') throw new HttpError(403, 'somente quem grava vozes');
+  return u;
+}
 export function requireAdmin(req: FastifyRequest): User {
   const u = requireUser(req);
   if (u.role !== 'admin') throw new HttpError(403, 'somente administradores');

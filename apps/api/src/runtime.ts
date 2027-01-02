@@ -5,10 +5,11 @@ import { Dj, MusicEngine, type Resolver, type Snapshot } from '@kash/music-engin
 import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
 import type { Env } from './env.ts';
+import type { DjVoices } from './djVoices.ts';
 
 export interface Client { ws: WebSocket; kind: 'overlay' | 'dashboard'; role?: 'player' | 'mirror'; id?: string; silent?: boolean }  // id: one per open overlay page, kept across reconnects. silent: had its turn as player and the song did not move
 
-export interface Deps { db: PrismaClient; env: Env; resolver: Resolver; twitch: TwitchApi; log: (m: string, x?: unknown) => void }
+export interface Deps { db: PrismaClient; env: Env; resolver: Resolver; twitch: TwitchApi; djVoices: DjVoices; log: (m: string, x?: unknown) => void }
 
 /** Loads the stored settings, upgrading older rows with any keys added since (defaults fill the gaps). */
 export function readSettings(raw: unknown): MusicSettings {
@@ -118,10 +119,15 @@ export class ChannelRuntime {
   }
 
   /** the DJ's voice comes out of the overlay that plays the music */
-  speak(moment: DjMoment) {
+  /** the line it says, or null when the DJ is off or has nowhere to speak */
+  speak(moment: DjMoment): string | null {
     const { dj } = this.engine.settings;
     const player = [...this.clients].find(c => c.role === 'player' && c.ws.readyState === 1);
-    if (dj.enabled && player) player.ws.send(JSON.stringify({ type: 'dj', line: this.dj.pick(moment), volume: dj.volume } satisfies ServerMessage));
+    if (!dj.enabled || !player) return null;
+    const have = this.d.djVoices.lines(dj.voice), line = this.dj.pick(moment, have);
+    if (!line) return null;
+    player.ws.send(JSON.stringify({ type: 'dj', line, volume: dj.volume, voice: this.d.djVoices.builtIn(dj.voice), url: have.get(line) ?? null } satisfies ServerMessage));
+    return line;
   }
 
   /** one at a time, so answers keep their order; in a flood the extra ones are dropped instead of arriving late */

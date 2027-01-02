@@ -16,6 +16,8 @@ import { screenRoutes } from './routes/screen.ts';
 import { transitionRoutes } from './routes/transition.ts';
 import { widgetRoutes } from './routes/widget.ts';
 import { assetRoutes } from './routes/assets.ts';
+import { djRoutes } from './routes/dj.ts';
+import { DjVoices } from './djVoices.ts';
 import { accountRoutes } from './routes/account.ts';
 import { wsRoutes } from './ws.ts';
 
@@ -27,6 +29,7 @@ export interface AppCtx {
   twitch: TwitchApi;
   resolver: Resolver;
   runtimes: Runtimes;
+  djVoices: DjVoices;
   system: { maintenance: boolean; announcement: string };
 }
 
@@ -45,8 +48,10 @@ export async function buildApp(env: Env, over: { db?: PrismaClient; resolver?: R
   const resolver = over.resolver ?? createResolver(env.YOUTUBE_API_KEY);
   const log = (m: string, x?: unknown) => app.log.warn({ detail: x }, m);
   const sys = await db.systemSetting.findUnique({ where: { key: 'system' } });
+  const djVoices = new DjVoices(db, env.STORAGE_DIR);
+  await djVoices.reload();
   const ctx: AppCtx = {
-    db, env, twitch, resolver, runtimes: new Runtimes({ db, env, resolver, twitch, log }),
+    db, env, twitch, resolver, djVoices, runtimes: new Runtimes({ db, env, resolver, twitch, djVoices, log }),
     system: (sys?.value as AppCtx['system']) ?? { maintenance: false, announcement: '' },
   };
 
@@ -84,6 +89,7 @@ export async function buildApp(env: Env, over: { db?: PrismaClient; resolver?: R
   screenRoutes(app, ctx);
   transitionRoutes(app, ctx);
   assetRoutes(app, ctx);
+  djRoutes(app, ctx);
   accountRoutes(app, ctx);
   wsRoutes(app, ctx);
 

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { DJ_VOICE_MOMENTS, MusicSettingsSchema, ROLES, SHORTCUTS, type MusicSettings } from '@kash/contracts';
+import { DJ_ASKS, DJ_TALK_MOMENTS, DJ_VOICE_MOMENTS, MusicSettingsSchema, ROLES, SHORTCUTS, type MusicSettings } from '@kash/contracts';
 import { youtubePlaylistId, youtubeVideoId, bareListId, SearchUnavailable } from '@kash/music-engine';
 import { HttpError, requireUser } from '../auth.ts';
 import { limitsFor } from '../plans.ts';
@@ -9,7 +9,7 @@ import type { AppCtx } from '../app.ts';
 
 const Key = z.string().regex(/^[\w-]{1,40}$/);
 
-export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: AppCtx) {
+export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver, djVoices }: AppCtx) {
   const rt = async (req: Parameters<typeof requireUser>[0]) => runtimes.get(requireUser(req).id);
   const owner = (login: string, name: string) => ({ login, name, roles: new Set(['broadcaster' as const]) });
 
@@ -44,11 +44,11 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     return { ok: true };
   });
 
-  // the DJ answering a voice command
+  // the DJ answering a voice command, or small talk
   app.post('/api/music/dj', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async req => {
-    const { moment } = z.object({ moment: z.enum(DJ_VOICE_MOMENTS) }).parse(req.body);
-    (await rt(req)).speak(moment);
-    return { ok: true };
+    const { moment } = z.object({ moment: z.enum([...DJ_VOICE_MOMENTS, ...DJ_TALK_MOMENTS]) }).parse(req.body);
+    const line = (await rt(req)).speak(moment);
+    return { ok: true, spoke: !!line, asks: !!line && DJ_ASKS.has(line) };
   });
 
   // only sends what is saved in the settings
@@ -126,7 +126,9 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver }: Ap
     const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
     const next: Record<string, unknown> = { ...r.engine.settings };
     for (const [k, v] of Object.entries(patch)) next[k] = plain(v) && plain(next[k]) ? { ...(next[k] as object), ...v } : v;
-    return saveSettings(r, MusicSettingsSchema.parse(next));
+    const s = MusicSettingsSchema.parse(next);
+    if (s.dj.voice !== r.engine.settings.dj.voice && !djVoices.exists(s.dj.voice)) throw new HttpError(400, 'essa voz não está mais disponível');
+    return saveSettings(r, s);
   });
 
   // ───────── history & statistics (from the event log) ─────────
