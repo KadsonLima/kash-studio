@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type DragEvent, type PointerEvent, type ReactNode } from 'react';
-import { Copy, ImagePlus, Images, Palette, Play, Trash2, Type } from 'lucide-react';
+import { Copy, ImagePlus, Images, Link2, Palette, Play, Trash2, Type } from 'lucide-react';
 import { FONTS, KEYBOARD_LAYOUTS, KEY_LABELS, PHOTO_LOOKS, keyboardMargin, type KeyLetter, type KeyPhotos, type KeyboardArt, type KeyboardConfig, type PhotoLook } from '@kash/contracts';
-import { Button, Card, Field, Select, useAction } from '../shell/ui.tsx';
+import { linksIn, openLink } from '../lib/pictureLink.ts';
+import { Button, Card, Field, Input, Select, useAction, useToast } from '../shell/ui.tsx';
 import { KeyboardView } from './KeyboardView.tsx';
 import { LetterPlace } from './LetterPlace.tsx';
 import { MAX_ZOOM, assignFiles, buildPictureKeys, crop, drawFace, faceOf, keyWidth, readPicture, withoutKey, type KeyPicture } from './keyPictures.ts';
@@ -17,7 +18,7 @@ const COLORS: [key: 'back' | 'borderColor' | 'borderOn' | 'letterColor' | 'lette
 
 /** click a key, choose any picture, drag it into place. The originals live only in this tab: what is saved is each picture as framed, and the look. */
 export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: KeyboardConfig; src?: string; onArt: (art: KeyboardArt, blob: Blob, photos: KeyPhotos) => void; onChange: (p: Partial<KeyboardConfig>) => void }) {
-  const { run, busy } = useAction();
+  const { run, busy } = useAction(), toast = useToast();
   const [pics, setPics] = useState<ReadonlyMap<string, KeyPicture>>(new Map());
   const [sel, setSel] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -52,17 +53,29 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
   }, [pics, c.layout, run]);
 
   const change = (id: string, p: Partial<KeyPicture>) => setPics(m => { const was = m.get(id); return was ? new Map(m).set(id, { ...was, ...p }) : m; });
-  const add = (list: FileList | null, from?: string) => {
-    const files = [...(list ?? [])].filter(f => f.type.startsWith('image/'));
-    if (!files.length) return;
-    if (c.skin === 'drawn' && c.art && !pics.size && !confirm('Você tem um desenho guardado nas teclas. Começar um novo com imagens? O guardado é apagado quando você publicar.')) return;
-    void run('read', async () => {
-      const put = assignFiles(files, order, new Set(order.filter(has)), from), ready: [string, KeyPicture][] = [];
-      if (!put.size) throw new Error('todas as teclas já têm imagem: solte em cima da que você quer trocar');
-      for (const [id, f] of put) ready.push([id, await readPicture(f, c.colors.pressed)]);
+  const mayStart = () => !(c.skin === 'drawn' && c.art && !pics.size) || confirm('Você tem um desenho guardado nas teclas. Começar um novo com imagens? O guardado é apagado quando você publicar.');
+  const put = async (files: File[], from?: string) => {
+      const where = assignFiles(files, order, new Set(order.filter(has)), from), ready: [string, KeyPicture][] = [];
+      if (!where.size) throw new Error('todas as teclas já têm imagem: solte em cima da que você quer trocar');
+      for (const [id, f] of where) ready.push([id, await readPicture(f, c.colors.pressed)]);
       // a new picture brings its own light
       if (photos) onChange({ photos: { ...photos, keys: { ...photos.keys, ...Object.fromEntries(ready.filter(([id]) => id in photos.keys).map(([id, p]) => [id, { ...photos.keys[id as keyof KeyPhotos['keys']], color: p.color }])) } } });
       setPics(m => new Map([...m, ...ready])); setSel(ready[0][0]);
+  };
+  const add = (list: FileList | null, from?: string) => {
+    const files = [...(list ?? [])].filter(f => f.type.startsWith('image/'));
+    if (files.length && mayStart()) void run('read', () => put(files, from));
+  };
+  /** one link for this key, or several: the others fill the next free keys. A link that fails does not stop the others */
+  const addLinks = async (text: string, from?: string): Promise<boolean> => {
+    const links = linksIn(text).slice(0, order.length);
+    if (!links.length) { toast('error', 'cole o endereço de uma imagem, que comece com https://'); return false; }
+    if (!mayStart()) return false;
+    return !!await run('link', async () => {
+      const got = await Promise.allSettled(links.map(openLink)), files = got.flatMap(g => (g.status === 'fulfilled' ? [g.value] : [])), bad = got.find(g => g.status === 'rejected');
+      if (files.length) await put(files, from);
+      if (bad) throw files.length ? new Error(`${links.length - files.length} de ${links.length} links não abriram: ${(bad.reason as Error).message}`) : bad.reason;
+      return true;
     });
   };
   const choose = (id?: string) => { target.current = id; if (input.current) { input.current.multiple = !id; input.current.value = ''; input.current.click(); } };
@@ -78,19 +91,19 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
   const drop = (id?: string) => ({
     onDragOver: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(id ?? 'all'); },
     onDragLeave: () => setOver(null),
-    onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(null); add(e.dataTransfer.files, id); },
+    onDrop: (e: DragEvent) => { e.preventDefault(); e.stopPropagation(); setOver(null); const link = e.dataTransfer.getData('text/uri-list'); if (e.dataTransfer.files.length) add(e.dataTransfer.files, id); else if (link) void addLinks(link, id); },
   });
   const free = order.filter(id => !has(id));
 
   return <Card title="Uma imagem em cada tecla" action={<Button size="sm" onClick={() => choose()} busy={busy === 'read'}><Images size={14} />Enviar várias</Button>}>
     <input ref={input} type="file" accept={IMAGES} className="hidden" aria-label="Imagens das teclas" onChange={e => add(e.target.files, target.current)} />
-    <p className="mb-4 text-sm text-mute">Clique em uma tecla e escolha a imagem: um personagem, uma splash art, uma foto. Ela fica apagada e acende quando você aperta. Depois mexa no brilho, no movimento, na borda e na letra. Também dá para arrastar as imagens para cá.</p>
+    <p className="mb-4 text-sm text-mute">Clique em uma tecla e cole o link da imagem ou envie um arquivo: um personagem, uma splash art, uma foto. Ela fica apagada e acende quando você aperta. Depois mexa no brilho, no movimento, na borda e na letra. Também dá para arrastar as imagens para cá.</p>
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <div {...drop()} className={`checker rounded-lg p-4 ${over === 'all' ? 'outline-2 outline-accent' : ''}`}>
         <div className="relative mx-auto" style={{ maxWidth: l.width * 110 }}><Trim c={c}>
           <KeyboardView config={{ ...c, mouse: false, fx: { ...c.fx, effect: 'none' } }} down={play ?? (current ? new Set([current]) : NONE)} artSrc={src} />
           {l.keys.map(([id, x, y, w = 1]) => <button key={id} type="button" {...drop(id)} aria-pressed={current === id} aria-label={has(id) ? `Tecla ${nameOf(id)}: ajustar imagem` : `Tecla ${nameOf(id)}: escolher imagem`}
-            onClick={() => (has(id) ? setSel(id) : choose(id))}
+            onClick={() => setSel(id)}
             className={`group absolute cursor-pointer rounded-lg border-2 ${over === id || current === id ? 'border-accent' : has(id) ? 'border-transparent hover:border-white/50' : 'border-dashed border-white/40 hover:border-accent'}`}
             style={{ left: `${(x / l.width) * 100}%`, top: `${(y / l.height) * 100}%`, width: `${(w / l.width) * 100}%`, height: `${100 / l.height}%` }}>
             {!has(id) && <ImagePlus size={14} aria-hidden="true" className="absolute top-1.5 right-1.5 text-white/70 group-hover:text-accent" />}
@@ -115,6 +128,12 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
             {pic && free.length > 0 && <Button size="sm" onClick={() => setPics(m => new Map([...m, ...free.map(id => [id, { ...pic }] as [string, KeyPicture])]))}><Copy size={14} />Usar nas vazias</Button>}
             <Button size="sm" variant="quiet" onClick={() => remove(current)}><Trash2 size={14} />Tirar</Button>
           </div>
+          <LinkField key={`link${current}`} label="Trocar por outro link" busy={busy === 'link'} onUse={t => addLinks(t, current)} />
+        </> : current ? <>
+          <h3 className="text-sm font-semibold">Tecla {nameOf(current)}</h3>
+          <LinkField key={`link${current}`} label="Link da imagem" focus busy={busy === 'link'} onUse={t => addLinks(t, current)} />
+          <p className="text-xs text-mute">No site da imagem, clique nela com o botão direito e use <b className="text-ink">Copiar endereço da imagem</b>. Se colar vários links de uma vez, cada um vai para uma tecla vazia.</p>
+          <Button onClick={() => choose(current)} busy={busy === 'read'}><ImagePlus size={15} />Enviar arquivo</Button>
         </> : <p className="text-sm text-mute">{free.length === order.length ? 'Comece por qualquer tecla. As que ficarem sem imagem continuam com o visual simples.' : 'Clique em uma tecla com imagem para enquadrar, trocar ou tirar.'}</p>}
         <p className="text-xs text-mute">PNG, JPG ou WebP. GIF fica parado. Use imagens que você pode mostrar na live. Clique em Publicar para mudar no OBS.</p>
       </div>
@@ -139,6 +158,15 @@ export function KeyPicturesCard({ config: c, src, onArt, onChange }: { config: K
       </div>
     </div>}
   </Card>;
+}
+
+function LinkField({ label, focus, busy, onUse }: { label: string; focus?: boolean; busy: boolean; onUse: (text: string) => Promise<boolean> }) {
+  const [text, setText] = useState('');
+  const use = async () => { if (await onUse(text)) setText(''); };
+  return <Field label={label}><span className="flex gap-2">
+    <Input autoFocus={focus} inputMode="url" placeholder="https://site.com/imagem.png" value={text} onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (!busy) void use(); } }}
+      onPaste={e => { const t = e.clipboardData.getData('text'); if (/\n/.test(t)) { e.preventDefault(); setText(t.trim().split(/\s+/).join(' ')); } }} />
+    <Button onClick={use} disabled={!text.trim()} busy={busy}><Link2 size={15} />Usar</Button></span></Field>;
 }
 
 /** cancels the free space around the drawing, so the buttons over the keys can use plain percentages */

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.5
+- Teclas: cada uma aceita o link de uma imagem, além do arquivo. Vários links colados juntos enchem as teclas vazias. Dá para arrastar a imagem direto de outro site.
+
 ## 0.20.4
 - Mais duas vozes no DJ, neutras e tranquilas: Raquel e Fernando, com 133 falas cada, feitas com IA na ElevenLabs.
 

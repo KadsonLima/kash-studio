@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { imageSize } from 'image-size';
 import { HttpError, requireUser } from '../auth.ts';
+import { fetchImage } from '../fetchImage.ts';
 import { limitsFor } from '../plans.ts';
 import type { AppCtx } from '../app.ts';
 
@@ -59,6 +60,14 @@ export function assetRoutes(app: FastifyInstance, { db, env }: AppCtx) {
     await mkdir(join(root, u.id), { recursive: true });
     await writeFile(path(key), buf);
     return db.asset.update({ where: { id: asset.id }, data: { storageKey: key } });
+  });
+
+  // a picture from another site, handed to the page that asked for it. Nothing is stored
+  app.post('/api/pictures/open', { config: { rateLimit: { max: 40, timeWindow: '1 minute' } } }, async (req, reply) => {
+    requireUser(req);
+    const { url } = z.object({ url: z.string().trim().max(2048) }).strict().parse(req.body);
+    const { body, mime } = await fetchImage(url, env.MAX_UPLOAD_MB * 1024 * 1024);
+    return reply.headers({ 'content-type': mime, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; sandbox" }).send(body);
   });
 
   app.patch('/api/assets/:id', async req => {

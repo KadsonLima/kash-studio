@@ -63,6 +63,7 @@ Todas as rotas abaixo (exceto as marcadas como públicas) agem **só sobre a con
 | DELETE | `/api/account` | `{ confirm: "<login>" }`. Apaga tudo e revoga o token da Twitch |
 | GET | `/api/system` | Público: manutenção e aviso global |
 | GET | `/api/health` | Público |
+| POST | `/api/pictures/open` `{ url }` | Abre uma imagem pública de outro site (só https, sem rede interna, não guarda nada) e devolve os bytes |
 | GET | `/api/dj/voices` | Vozes que o streamer pode escolher |
 | GET/POST | `/api/dj/mine` | Quem grava: suas gravações · `{ consent: true }` autoriza o uso (papel `recorder` ou `admin`) |
 | POST/GET/DELETE | `/api/dj/recordings/:line` (WAV, até 15 s) · `/api/dj/recordings/:id` | Gravar, ouvir e apagar. Só quem gravou; o admin também ouve |
