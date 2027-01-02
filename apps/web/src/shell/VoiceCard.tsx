@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AppWindow, Mic, MicOff } from 'lucide-react';
 import { setWake, startVoice, stopVoice, useVoice, voiceSupported } from '../lib/voice.ts';
 import { openVoiceWindow } from '../lib/voiceWindow.ts';
@@ -29,7 +30,7 @@ export function WakeField() {
 export function VoiceCard() {
   const v = useVoice();
   const ok = voiceSupported();
-  return <Card title={<span className="flex items-center gap-2"><Mic size={16} className="text-accent" />Comandos de voz</span>}>
+  return <Card title={<span className="flex items-center gap-2"><Mic size={16} className="text-accent" />Comandos de voz</span>} action={<Link to="/music/dj" className="text-sm text-mute hover:text-ink">Ver todos</Link>}>
     {!ok ? <p className="text-sm text-mute">Este navegador não reconhece voz. Abra o Jamaica Studio no Chrome ou no Edge.</p> : <>
       <Button variant={v.on ? 'danger' : 'primary'} className="w-full justify-center" aria-pressed={v.on} onClick={() => (v.on ? stopVoice() : startVoice())}>
         {v.on ? <MicOff size={16} /> : <Mic size={16} />}{v.on ? 'Desligar o microfone' : 'Ligar o microfone'}</Button>

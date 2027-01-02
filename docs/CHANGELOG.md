@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.7
+- Página Voz do DJ: todos os comandos de voz, os assuntos de conversa, um exemplo do que ele responde na voz escolhida e quando ele fala ou fica quieto.
+
 ## 0.20.6
 - Quem recebe o papel Gravador de voz vê a página Gravar voz sem precisar atualizar o site: ela aparece logo abaixo de Painel, e o Painel avisa.
 

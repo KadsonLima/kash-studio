@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, ListMusic, Brush, Palette, ListVideo, TerminalSquare, ShieldCheck, Images, BarChart3, Plug, MonitorPlay, Settings, Crown, PanelLeftClose, PanelLeftOpen, LogOut, Menu, X, Gamepad2, Keyboard, Clapperboard, Mic } from 'lucide-react';
+import { LayoutDashboard, ListMusic, Brush, Palette, ListVideo, TerminalSquare, ShieldCheck, Images, BarChart3, Plug, MonitorPlay, Settings, Crown, PanelLeftClose, PanelLeftOpen, LogOut, Menu, X, Gamepad2, Keyboard, Clapperboard, Mic, Volume2 } from 'lucide-react';
 import { api } from '../lib/api.ts';
 import { LiveProvider, useLive, useSession } from '../lib/session.tsx';
 import { Logo } from './Logo.tsx';
@@ -16,6 +16,7 @@ const NAV = [
     { to: '/music/themes', label: 'Temas', icon: Palette },
     { to: '/music/playlists', label: 'Playlists', icon: ListVideo },
     { to: '/music/commands', label: 'Comandos', icon: TerminalSquare },
+    { to: '/music/dj', label: 'Voz do DJ', icon: Volume2 },
     { to: '/music/permissions', label: 'Permissões e regras', icon: ShieldCheck },
     { to: '/music/statistics', label: 'Estatísticas', icon: BarChart3 },
     { to: '/music/setup', label: 'Instalar no OBS', icon: MonitorPlay },

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Volume2 } from 'lucide-react';
 import { type DjSettings, type DjVoiceOption, type MusicSettings } from '@kash/contracts';
 import { api } from '../lib/api.ts';
@@ -18,7 +19,7 @@ export function DjCard() {
   if (!dj || !voices) return null;
   const silent = dj.voice === 'ana' && !voices.some(v => v.id === 'ana'), chosen = voices.some(v => v.id === dj.voice) ? dj.voice : 'jamaica';  // a voice taken away: the server uses the first one
   const save = (p: Partial<DjSettings>, ok?: string) => run('dj', async () => setDj((await api<MusicSettings>('/api/music/settings', { method: 'PATCH', body: { dj: p } })).dj), ok);
-  return <Card title={<span className="flex items-center gap-2"><Volume2 size={16} className="text-accent" />Voz do DJ</span>}>
+  return <Card title={<span className="flex items-center gap-2"><Volume2 size={16} className="text-accent" />Voz do DJ</span>} action={<Link to="/music/dj" className="text-sm text-mute hover:text-ink">Quando ele fala</Link>}>
     <Toggle label="DJ falar" hint={`Responde em voz alta quando você chama: "${wake}, pula". Os comandos do chat não fazem ele falar.`} checked={dj.enabled} disabled={busy === 'dj'} onChange={v => save({ enabled: v }, v ? 'O DJ vai falar' : 'O DJ ficou quieto')} />
     {dj.enabled && <>
       {voices.length > 1 && <div role="radiogroup" aria-label="Quem é o DJ" className="mt-3 grid grid-cols-2 gap-2">

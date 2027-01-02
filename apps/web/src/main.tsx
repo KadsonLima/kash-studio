@@ -23,6 +23,7 @@ const Editor = p(() => import('./editor/Editor.tsx'));
 const Themes = p(() => import('./pages/Themes.tsx'));
 const Playlists = p(() => import('./pages/Playlists.tsx'));
 const Commands = p(() => import('./pages/Commands.tsx'));
+const DjGuidePage = p(() => import('./dj/DjGuidePage.tsx'));
 const Permissions = p(() => import('./pages/Permissions.tsx'));
 const Assets = p(() => import('./pages/Assets.tsx'));
 const Statistics = p(() => import('./pages/Statistics.tsx'));
@@ -53,6 +54,7 @@ function App() {
           <Route path="/music/themes" element={<Themes />} />
           <Route path="/music/playlists" element={<Playlists />} />
           <Route path="/music/commands" element={<Commands />} />
+          <Route path="/music/dj" element={<DjGuidePage />} />
           <Route path="/music/permissions" element={<Permissions />} />
           <Route path="/music/statistics" element={<Statistics />} />
           <Route path="/music/setup" element={<Setup />} />
