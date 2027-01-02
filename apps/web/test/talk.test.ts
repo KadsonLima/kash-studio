@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { DJ_TALK_MOMENTS } from '@kash/contracts';
-import { parseTalk } from '../src/lib/voiceTalk.ts';
+import natural from './falas-naturais.json';
+import { parseTalk, parseTalkLoose } from '../src/lib/voiceTalk.ts';
 import { beforeWake, parseVoice } from '../src/lib/voiceCommands.ts';
 
 const SAID: Record<string, string[]> = {
@@ -29,4 +30,9 @@ it('short answers count only after a question', () => {
 });
 it('hears what came before the name', () => {
   expect(beforeWake('valeu, DJ!', 'DJ')).toBe('valeu,'); expect(beforeWake('bom dia Jarvis', 'Jarbas')).toBe('bom dia'); expect(beforeWake('DJ', 'DJ')).toBe(''); expect(beforeWake('o DJ chegou', 'DJ')).toBe('');
+});
+
+it('natural sentences said to him by name: the same order as hear() uses', () => {
+  const got = (s: string) => { const small = parseTalk(s); if (small) return small; const c = parseVoice(s); return c ? `CMD ${c.type === 'shortcut' ? c.action : c.type}` : parseTalkLoose(s) ?? 'NADA'; };
+  for (const [want, list] of Object.entries(natural)) for (const s of list) expect([s, got(s)]).toEqual([s, want]);
 });

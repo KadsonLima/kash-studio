@@ -138,3 +138,22 @@ it('stops here when another Kash window starts listening', async () => {
   made[0].onresult({ resultIndex: 0, results: [Object.assign([{ transcript: 'DJ pula' }], { isFinal: true })] }); await settle();
   expect(calls).toEqual([]);
 });
+
+it('the talk goes on without the name for a while, only with whole sentences, and not forever', async () => {
+  mock();
+  const was = fetch; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => (u === '/api/music/dj' ? (spoken.push(JSON.parse(o.body).moment), new Response(JSON.stringify({ spoke: true, asks: false }))) : was(u, o))));
+  const now = Date.now(), say = async (t: string, at = 0) => { hear([t], now + at); await settle(); };
+  await say('DJ, tem alguma piada boa?'); await say('galera essa piada foi muito ruim viu'); await say('pula essa');
+  expect(spoken).toEqual(['talkJoke']); expect(calls).toEqual([]);
+  await say('outra piada'); await say('que piada ruim'); await say('foi mal'); await say('te amo');
+  expect(spoken).toEqual(['talkJoke', 'talkJoke', 'talkBadJoke', 'talkSorry']);
+  await say('DJ te amo'); await say('valeu', 20_000); expect(spoken.slice(4)).toEqual(['talkLove']);
+});
+
+it('what he did not understand can be said again without the name', async () => {
+  mock();
+  const now = Date.now();
+  hear(['DJ xablau'], now); hear(['o cara passou ali'], now + 1000); hear(['pula essa'], now + 2000); hear(['pula essa'], now + 3000); await settle();
+  expect(calls).toEqual([['/api/music/shortcut', { action: 'skip' }]]);
+  hear(['DJ xablau'], now + 20_000); hear(['pula essa'], now + 30_000); await settle(); expect(calls).toHaveLength(1);
+});

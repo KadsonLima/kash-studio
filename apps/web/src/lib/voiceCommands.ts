@@ -11,7 +11,7 @@ export type VoiceCommand =
 export const DEFAULT_WAKE = 'DJ';
 // how the recognizer writes some words when they are spoken in Portuguese
 const CLAUDE = ['cloud', 'clouds', 'claude', 'claud', 'klaud', 'clode', 'clodi', 'claudi', 'claudio', 'claudia', 'clau', 'clou de', 'clau de'];
-const HEARD: Record<string, string[]> = { dj: ['dj', 'd j', 'deejay', 'dijei', 'di jei', 'de jei', 'dejota'], kash: ['kash', 'cash', 'cache', 'kesh', 'quech'], jarbas: ['jarbas', 'jarba', 'jarbes', 'jarvas', 'jarvis'], cloud: CLAUDE, claude: CLAUDE, claudio: CLAUDE, claudia: CLAUDE };
+const HEARD: Record<string, string[]> = { dj: ['dj', 'd j', 'deejay', 'dijei', 'di jei', 'de jei', 'dejota', 'djei', 'dejei', 'djay', 'dijay', 'de jay', 'di jay', 'dejay', 'digei', 'de gei', 'di gei'], kash: ['kash', 'cash', 'cache', 'kesh', 'quech'], jarbas: ['jarbas', 'jarba', 'jarbes', 'jarvas', 'jarvis'], cloud: CLAUDE, claude: CLAUDE, claudio: CLAUDE, claudia: CLAUDE };
 
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 /** the words with their plain form, so the song name keeps its accents */
@@ -45,7 +45,7 @@ export function beforeWake(text: string, wake: string): string {
   return '';
 }
 
-const FILLER = /^(?:(?:por favor|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
+const FILLER = /^(?:(?:por favor|sera que|(?:eu )?(?:quero|queria|gostaria) que (?:voce|ce|tu)|(?:voce|ce|tu) (?:pode|podia|consegue)|(?:da|tem como|consegue|podia|vamos|vamo|bora)(?: (?:pra|para))?(?= (?:voce )?(?:pular|passar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|botar|colocar|bloquear|banir|avancar|retroceder|dar|proxima))|tem como|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
 const TAIL = /(?:\s+(?:por favor|ai|ae|pra mim|para mim|pra gente|para a gente|agora|no youtube))+$/;
 const NOT_A_NAME = /^(?:(?:a|essa|outra|uma|mais uma) )?(?:musica|proxima|outra|som|faixa|essa|ela)?(?: (?:musica|faixa))?$/;
 
@@ -69,19 +69,28 @@ export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = [
   if (message) return message;
   const go = (action: Exclude<Shortcut, 'toggle'>): VoiceCommand => ({ type: 'shortcut', action });
 
+  // "mais alto", "a musica ta muito baixa", "bota o volume mais alto": the whole sentence, so a song called like that still plays
+  const level = /^(?:(?:deixa|deixe|deixar|coloca|coloque|colocar|bota|bote|botar|poe|fala|toca)\s+)?(?:(?:(?:a|o|essa|esse) )?(?:musica|som|volume)\s+)?(?:(?:(?:um pouco|um pouquinho|bem|muito) )?(mais)|(?:ta|esta)(?: (?:muito|bem|meio|tao))?) (alt|baix)[oa](?: (?:demais|um pouco|um pouquinho|ai|agora|por favor|ne))*$/.exec(t);
+  if (level) return go((level[1] ? level[2] === 'alt' : level[2] === 'baix') ? 'volumeUp' : 'volumeDown');
+  if (/^(?:da|dar|mete|bota|coloca) (?:um |uma |o )?(?:pause|pausa|stop)(?: ai)?$/.test(t)) return { type: 'pause' };
+  if (/^(?:(?:da|dar|mete|bota|coloca|aperta) (?:um |o )?play(?: ai)?|(?:tira|sai) do pause|volta a tocar|(?:despausa|continua|retoma)(?: ai)?)$/.test(t)) return { type: 'resume' };
+  if (/^(?:da|dar) uma (?:aumentad|levantad)/.test(t)) return go('volumeUp');
+  if (/^(?:da|dar) uma (?:abaixad|diminuid)/.test(t)) return go('volumeDown');
+  if (/^(?:(?:toca|toque|tocar|bota|coloca|poe)(?: de novo)? )?(?:a |essa )?(?:musica )?anterior(?: de novo| ai)?$/.test(t)) return go('back');
+
   const vol = /\bvolume\b/.test(t), value = /\b(\d{1,3})\b/.exec(t)?.[1];
   if (vol && value !== undefined) return { type: 'volume', value: Math.min(100, Number(value)) };
-  if (/^(?:aumenta|aumente|sobe|suba|levanta)\b/.test(t)) return go('volumeUp');
-  if (/^(?:abaixa|abaixe|baixa|baixe|diminui|diminua)\b/.test(t)) return go('volumeDown');
+  if (/^(?:aumenta|aumente|aumentar|sobe|suba|subir|levanta)\b/.test(t)) return go('volumeUp');
+  if (/^(?:abaixa|abaixe|abaixar|baixa|baixe|baixar|diminui|diminua|diminuir)\b/.test(t)) return go('volumeDown');
   if (/^(?:bloqueia|bloqueie|bloquear|bane|banir)\b/.test(t)) return { type: 'block' };
   if (/^(?:retrocede|retroceda|retroceder|rebobina)\b/.test(t) || /^volta \d+ segundos?\b/.test(t)) return go('rewind');
   if (/^(?:avanca|avance|avancar|adianta)\b/.test(t)) return go('forward');
-  if (/^(?:pula|pule|pular|passa|passe|passar|proxima|skip|esquipa|skipa|troca|tira)\b/.test(t)) return go('skip');
+  if (/^(?:pula|pule|pular|passa|passe|passar|proxima|skip|esquipa|skipa|troca|troque|trocar|tira)\b|^(?:vai )?(?:pra|para) (?:a )?proxima\b|^(?:muda|mude|mudar)(?: (?:de|a|essa))?(?: (?:musica|som|faixa))?(?: ai)?$/.test(t)) return go('skip');
   if (/^(?:volta|volte|voltar|anterior)\b/.test(t)) return go('back');
   if (/^(?:pausa|pause|pausar|para|pare|parar)\b/.test(t)) return { type: 'pause' };
   if (/^(?:continua|continue|continuar|retoma|despausa|play)$|^(?:continua|continue|continuar|retoma|despausa) (?:a musica|o som|essa|tocando)/.test(t)) return { type: 'resume' };
 
-  const verb = /^(?:toca|toque|tocar|bota|bote|botar|coloca|coloque|colocar|poe|ponha|adiciona|adicione|adicionar|pede|pedir|quero ouvir|solta)\b(?: (?:pra|para) tocar\b)?/.exec(t)?.[0];
+  const verb = /^(?:toca|toque|tocar|bota|bote|botar|coloca|coloque|colocar|poe|ponha|adiciona|adicione|adicionar|pede|pedir|(?:quero|queria) (?:ouvir|escutar)|solta)\b(?: (?:pra|para) tocar\b)?/.exec(t)?.[0];
   if (!verb) return null;
   const rest = words.slice(verb.split(' ').length), name = rest.map(x => x.w).join(' ');
   if (/^(?:a )?(?:proxima|outra)(?: musica)?(?: ai)?$/.test(name)) return go('skip');

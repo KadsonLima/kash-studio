@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.8
+- O DJ entende a conversa pelo assunto da frase quando é chamado pelo nome, e mais jeitos de dar os comandos. O papo continua por alguns segundos sem repetir o nome, e dá para repetir o que ele não entendeu.
+
 ## 0.20.7
 - Página Voz do DJ: todos os comandos de voz, os assuntos de conversa, um exemplo do que ele responde na voz escolhida e quando ele fala ou fica quieto.
 

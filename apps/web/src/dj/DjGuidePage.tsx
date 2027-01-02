@@ -53,7 +53,7 @@ export default function DjGuidePage() {
       <Table title="Conversa" head={['Assunto', 'Você fala', 'O que ele responde']}>
         {TALKS.map(t => <Row key={t.moment} a={t.about} b={call(t.say)} c={says([t.moment])} />)}
       </Table>
-      <p className="-mt-3 text-xs text-mute">O nome também pode vir no fim: “valeu, {wake}”. Quando ele faz uma pergunta, você tem 12 segundos para responder sem chamar de novo, com “sim”, “não”, “tudo bem” ou “mais ou menos”.</p>
+      <p className="-mt-3 text-xs text-mute">Não precisa falar igualzinho: chamando por “{wake}”, ele pega o assunto da frase. O nome também pode vir no fim: “valeu, {wake}”. Depois que ele responde, dá para continuar o papo por 10 segundos sem chamar de novo, até 3 vezes seguidas, com frases curtas como as daqui. Se ele fez uma pergunta, também vale “sim”, “não” ou “mais ou menos”, em até 12 segundos.</p>
 
       <Table title="Quando mais ele fala" head={['O que aconteceu', 'O que ele diz']}>
         {ALSO.map(a => <Row key={a.moment} a={<span className="font-normal">{a.when}</span>} c={says([a.moment])} />)}
@@ -63,7 +63,7 @@ export default function DjGuidePage() {
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-mute marker:text-line">
           <li>Com os comandos e pedidos do chat. Ele responde só à sua voz.</li>
           <li>Quando você usa os botões do painel ou os atalhos do teclado.</li>
-          <li>Quando você fala sem chamar por “{wake}”, a não ser que ele tenha acabado de perguntar algo.</li>
+          <li>Quando você fala sem chamar por “{wake}”, a não ser que vocês estejam no meio de uma conversa ou ele tenha pedido para repetir.</li>
           <li>Quando o pedido não entra porque a música já está na fila.</li>
           <li>Quando <b className="text-ink">DJ falar</b> está desligado ou o widget está fechado no OBS. Com a voz desligada, os comandos continuam funcionando.</li>
         </ul>

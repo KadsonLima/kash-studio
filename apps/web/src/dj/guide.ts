@@ -49,7 +49,7 @@ export const TALKS: { about: string; say: string[]; moment: DjTalkMoment }[] = [
 /** he also speaks without an order: what happened, and the line */
 export const ALSO: { when: string; moment: DjMoment }[] = [
   { when: 'Você chama e não diz mais nada. Ele responde e espera 6 segundos pelo comando.', moment: 'called' },
-  { when: 'Você chama, mas ele não entende o resto.', moment: 'notUnderstood' },
+  { when: 'Você chama, mas ele não entende o resto. Aí dá para repetir em até 8 segundos sem chamar de novo.', moment: 'notUnderstood' },
   { when: 'O comando dá erro e não é feito.', moment: 'failed' },
   { when: 'Você pede 3 músicas em menos de 40 segundos.', moment: 'manyRequests' },
   { when: 'Você pula 3 músicas em menos de 40 segundos.', moment: 'manySkips' },

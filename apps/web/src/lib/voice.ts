@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { DjTalkMoment, DjVoiceMoment, MusicSettings, PublicState, VoiceMessage } from '@kash/contracts';
 import { api } from './api.ts';
 import { DEFAULT_WAKE, afterWake, beforeWake, cleanWake, parseVoice, type VoiceCommand } from './voiceCommands.ts';
-import { parseTalk } from './voiceTalk.ts';
+import { parseTalk, parseTalkLoose } from './voiceTalk.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The browser turns speech into text (in Chrome, with Google's service); only a sentence with the wake word does something.
@@ -11,6 +11,8 @@ const Recognition = (): any => (window as any).SpeechRecognition ?? (window as a
 export const voiceSupported = () => typeof window !== 'undefined' && !!Recognition();
 
 const ANSWER_MS = 12_000;  // the DJ asked something: time for him to say it and for the streamer to answer
+const AGAIN_MS = 8000;  // not understood: says it again without the name
+const FOLLOW_MS = 10_000, FOLLOWS = 3;  // the talk goes on without the name, a few times: on speakers he would end up answering himself
 const ARMED_MS = 6000;  // "DJ" ... "pula": the order may come in the next sentence
 const WAKE_KEY = 'kash.voz.palavra';
 const stored = () => { try { return cleanWake(localStorage.getItem(WAKE_KEY) ?? '') || DEFAULT_WAKE; } catch { return DEFAULT_WAKE; } };
@@ -70,28 +72,35 @@ async function run(c: VoiceCommand): Promise<string> {
 async function talk(moment: DjTalkMoment): Promise<string> {
   const r = await api<{ spoke?: boolean; asks?: boolean }>('/api/music/dj', { body: { moment } });
   if (r.asks) answerUntil = Date.now() + ANSWER_MS;
-  return r.spoke ? (r.asks ? 'Ele perguntou: pode responder' : 'O DJ respondeu') : 'Ligue "DJ falar" e abra o widget no OBS para ele responder';
+  if (r.spoke) followUntil = Date.now() + FOLLOW_MS;
+  return r.spoke ? (r.asks ? 'Ele perguntou: pode responder' : 'O DJ respondeu') : 'Entendi, mas ele ficou quieto. Veja se "DJ falar" está ligado, se o widget está aberto no OBS e se essa voz tem a fala gravada';
 }
 
-let armedUntil = 0, answerUntil = 0, queue: Promise<unknown> = Promise.resolve();
+let armedUntil = 0, answerUntil = 0, followUntil = 0, againUntil = 0, follows = 0, queue: Promise<unknown> = Promise.resolve();
+/** "tô meio triste hoje", after he asked how it is going */
+const moodOf = (g: string) => { const m = parseTalkLoose(g); return m === 'talkGood' || m === 'talkBad' ? m : null; };
 /** one finished sentence; the recognizer's guesses, best first */
 export function hear(guesses: string[], now = Date.now()) {
-  const armed = now < armedUntil, answering = now < answerUntil, { wake } = snapshot();
-  const chat = (moment: DjTalkMoment) => { armedUntil = answerUntil = 0; set({ heard: guesses[0], result: '…', ok: true }); queue = queue.then(() => talk(moment)).then(result => set({ result, ok: true }), e => set({ result: e instanceof Error ? e.message : String(e), ok: false })); };
-  const orders = guesses.map(g => afterWake(g, wake, messages) ?? (armed ? g : null)).filter(o => o !== null);
-  if (!orders.length) {  // not for us: not shown, not kept. Unless it answers what the DJ has just asked
-    const answer = answering && guesses.map(g => parseTalk(g, true)).find(Boolean);
-    return answer ? chat(answer) : undefined;
+  const armed = now < armedUntil, answering = now < answerUntil, following = now < followUntil && follows < FOLLOWS, again = now < againUntil, { wake } = snapshot();
+  const chat = (moment: DjTalkMoment) => { armedUntil = answerUntil = followUntil = againUntil = 0; set({ heard: guesses[0], result: '…', ok: true }); queue = queue.then(() => talk(moment)).then(result => set({ result, ok: true }), e => set({ result: e instanceof Error ? e.message : String(e), ok: false })); };
+  const named = guesses.map(g => afterWake(g, wake, messages) ?? (armed ? g : null)).filter(o => o !== null);
+  const retry = !named.length && again && guesses.some(g => parseVoice(g, messages));
+  if (!named.length && !retry) {  // not for us: not shown, not kept. Unless it goes on with the talk: whole sentences only, as it may be for the chat
+    const more = answering || following || again ? guesses.map(g => parseTalk(g, answering) ?? (answering ? moodOf(g) : null)).find(Boolean) : null;
+    if (more) { follows++; chat(more); }
+    return;
   }
-  armedUntil = 0;
+  const orders = retry ? guesses : named;
+  armedUntil = againUntil = follows = 0;
   const command = orders.map(o => parseVoice(o, messages)).find(Boolean);
   // before the orders: "para de falar" is not "pausa". A saved message with the same words still wins
   const small = command?.type === 'message' ? null : [...orders, ...guesses.map(g => beforeWake(g, wake))].map(o => parseTalk(o, answering)).find(Boolean);
-  if (small) return chat(small);
+  const about = small ?? (command ? null : [...orders, ...guesses.map(g => beforeWake(g, wake))].map(parseTalkLoose).find(Boolean));
+  if (about) return chat(about);
   if (!command) {
     if (orders.some(o => !o.trim())) { armedUntil = now + ARMED_MS; dj('called'); return set({ heard: guesses[0], result: 'Pode falar…', ok: true }); }
-    dj('notUnderstood');
-    return set({ heard: guesses[0], result: 'Não entendi o comando', ok: false });
+    dj('notUnderstood'); againUntil = now + AGAIN_MS;
+    return set({ heard: guesses[0], result: 'Não entendi. Pode repetir sem chamar de novo', ok: false });
   }
   set({ heard: guesses[0], result: '…', ok: true });
   queue = queue.then(() => run(command)).then(result => set({ result, ok: true }), e => { dj('failed'); set({ result: e instanceof Error ? e.message : String(e), ok: false }); });
@@ -113,12 +122,12 @@ const joinRoom = () => {
   window.addEventListener('storage', e => { if (e.key === WAKE_KEY) set({ wake: stored() }); if (e.key === MESSAGES_KEY) void loadMessages(); });
   return room;
 };
-export function stopVoice(problem = '') { const r = active; active = null; armedUntil = answerUntil = 0; set({ on: false, problem }); r?.abort?.(); }
+export function stopVoice(problem = '') { const r = active; active = null; armedUntil = answerUntil = followUntil = againUntil = follows = 0; set({ on: false, problem }); r?.abort?.(); }
 export function startVoice() {
   if (active || !voiceSupported()) return;
   const r = new (Recognition())();
   let startedAt = 0, fails = 0;
-  r.lang = 'pt-BR'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 3;
+  r.lang = 'pt-BR'; r.continuous = true; r.interimResults = false; r.maxAlternatives = 5;
   r.onresult = (e: any) => {
     fails = 0;
     if (r === active) for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal) hear(Array.from(e.results[i] as ArrayLike<{ transcript: string }>, a => a.transcript.trim()));
