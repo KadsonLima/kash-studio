@@ -1,4 +1,5 @@
 import type { Shortcut, VoiceMessage } from '@kash/contracts';
+import { beforeReason, endsWith, notMusic, phrase, volumeAt } from './voicePhrases.ts';
 
 /** what a sentence asks for. Plain word matching: nothing here guesses */
 export type VoiceCommand =
@@ -46,8 +47,18 @@ export function beforeWake(text: string, wake: string): string {
 }
 
 // "pra pular" is often written "para pular": that is not the order to stop
-const FILLER = /^(?:(?:por favor|cara|mano|meu|porra|po|mas|olha|escuta|faz(?: o| um)? favor(?: de)?|(?:e |eh )?(?:(?:eu )?(?:quero|queria|vou|vamos|preciso)|deixa eu|deixa|(?:e |eh )?(?:pra|para)|e|eh)(?= (?:pular|passar|skipar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|bloquear|banir|avancar|retroceder)\b)|sera que|(?:eu )?(?:quero|queria|gostaria) que (?:voce|ce|tu)|(?:voce|ce|tu) (?:pode|podia|consegue)|(?:da|tem como|consegue|podia|vamos|vamo|bora)(?: (?:pra|para))?(?= (?:voce )?(?:pular|passar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|botar|colocar|bloquear|banir|avancar|retroceder|dar|proxima))|tem como|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
-const TAIL = /(?:\s+(?:por favor|ai|ae|pra mim|para mim|pra gente|para a gente|agora|no youtube))+$/;
+const FILLER = /^(?:(?:por favor|cara|mano|vei|veio|velho|rapaz|irmao|parceiro|amigo|bicho|na moral|na boa|nossa|caramba|caralho|ow|opa|eita|rapidao|anda|(?:eu )?(?:quero|queria|gostaria) que(?= (?!voce )\w+(?:e|asse)\b)|meu|porra|po|mas|olha|escuta|faz(?: o| um)? favor(?: de)?|(?:e |eh )?(?:(?:eu )?(?:quero|queria|vou|vamos|preciso)|deixa eu|deixa|(?:e |eh )?(?:pra|para)|e|eh)(?= (?:pular|passar|skipar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|bloquear|banir|avancar|retroceder|ligar|botar|colocar|tirar|mutar|adiantar|reduzir|dar|ir|rodar)\b)|eu(?= (?:quero|queria)\b)|sera que|(?:eu )?(?:quero|queria|gostaria) que (?:voce|ce|tu)|(?:voce|ce|tu) (?:pode|podia|consegue|poderia)|(?:da|tem como|consegue|podia|vamos|vamo|bora)(?: (?:pra|para))?(?= (?:voce )?(?:pular|passar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|botar|colocar|bloquear|banir|avancar|retroceder|dar|ir|rodar|desligar|ligar|tirar|mutar|adiantar|reduzir|ouvir|escutar|proxima|pra proxima))|tem como|(?:voce|ce|tu)(?= \w+(?:ar|ir)\b)|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
+const TAIL = /(?:\s+(?:por favor|ai|ae|(?:pra|para) (?:mim|gente|a gente|nos|nois|galera|a galera|tocar|rodar)|agora|no youtube|na fila))+$/;
+// "Volta pra Mim" is the song
+const NAMED_TAIL = /\b(?:volta|olha|liga|vem|fala|canta|conta|sorri|danca|mente|corre|foge|reza) (?:pra|para) (?:mim|gente|a gente|nos)$/;
+// after an order, not after the name of a song
+const ORDER_TAIL = /(?:\s+(?:por favor|por gentileza|ai|ae|agora|logo|ja|mano|cara|vei|velho|meu|irmao|parceiro|dj|rapidao|rapidinho|na moral|pelo amor de deus|(?:pra|para) (?:mim|gente|a gente|nos|nois)|pfv|um instante|um minuto|um segundo|de uma vez))+$/;
+// verbs that are also used for everything else: only when what follows looks like a song
+const WEAK = /^(?:solta|roda|rode|rodar|manda|mande|mandar|mete|lanca|joga|jogue|procura|procure|procurar|busca|busque|buscar|bora de|vamos de|vamo de|ve)$/;
+const NOT_A_SONG = /^(?:(?:a|o|os|as|ele|ela|eles|eu|voce|esse cara|ver|bem|mal|bala|fogo|la|aqui|ai|no|na|pro|pra|para|embora|todo)\b|(?:(?:um|uma|uns|mais|esse|essa)\s+)*(?:abraco|beijo|beijao|salve|oi|ola|alo|link|mensagem|msg|piada|tiro|bala|granada|bomba|foto|print|video|pix|real|papo|recado|soco|moto|carro)\b)/;
+const THINGS = /^(?:a|o|as|os|um|uma|meu|minha|seu|sua) (?:capacete|cinto|colete|mascara|roupa|arma|faca|gasolina|carro|moto|bola|maos? (?:na cabeca|pra cima|para cima))\b/;
+/** "uma do Djavan", "aquela música do Djavan": the name is what comes after */
+const SOME = /^(?:(?:ai|ae|na fila|pra mim|para mim|pra gente|pra (?:tocar|rodar)|para (?:tocar|rodar)|(?:uma|aquela|alguma coisa|algo|qualquer uma|mais uma|(?:aquela |uma |alguma )?musica|(?:um |aquele |o )?som) (?:do|da|de|dos|das)(?= \S)|a musica|uma musica|um som|alguma musica|musica|aquela musica|aquela|o som)\s+)+/;
 const NOT_A_NAME = /^(?:(?:a|essa|outra|uma|mais uma) )?(?:musica|proxima|outra|som|faixa|essa|ela)?(?: (?:musica|faixa))?$/;
 
 const SEND = /^(?:(?:manda|mande|mandar|envia|envie|enviar|joga|jogue|jogar|solta|solte|mostra|mostre|divulga|divulgue|passa|passe|bota|bote|coloca|coloque|fala|fale)\s+)?(?:(?:ai|ae|la)\s+)?(?:(?:o|a|os|as|um|uma|meu|minha|nosso|nossa)\s+)?(?:(?:link|mensagem|msg)\s+(?:(?:do|da|de|dos|das|pro|para o)\s+)?)?/;
@@ -73,6 +84,10 @@ export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = [
   const go = (action: Exclude<Shortcut, 'toggle'>): VoiceCommand => ({ type: 'shortcut', action });
 
   // "mais alto", "a musica ta muito baixa", "bota o volume mais alto": the whole sentence, so a song called like that still plays
+  const order = t.replace(ORDER_TAIL, ''), at = volumeAt(order);
+  if (at !== null) return { type: 'volume', value: at };
+  const reason = beforeReason(order), known = phrase(order) ?? (reason && phrase(reason.replace(ORDER_TAIL, '')));
+  if (known) return known;
   const level = /^(?:(?:deixa|deixe|deixar|coloca|coloque|colocar|bota|bote|botar|poe|fala|toca)\s+)?(?:(?:(?:a|o|essa|esse) )?(?:musica|som|volume)\s+)?(?:(?:(?:um pouco|um pouquinho|bem|muito) )?(mais)|(?:ta|esta)(?: (?:muito|bem|meio|tao))?) (alt|baix)[oa](?: (?:demais|um pouco|um pouquinho|ai|agora|por favor|ne))*$/.exec(t);
   if (level) return go((level[1] ? level[2] === 'alt' : level[2] === 'baix') ? 'volumeUp' : 'volumeDown');
   if (/^(?:da|dar|mete|bota|coloca) (?:um |uma |o )?(?:pause|pausa|stop)(?: ai)?$/.test(t)) return { type: 'pause' };
@@ -83,24 +98,31 @@ export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = [
 
   if (/^(?:pulo|pulou|pulei|pulamos|pulando|pulha|bula|puxa|skipou|skipando|skip|(?:da|dar|mete) (?:um )?(?:skip|pulo))(?: (?:a|essa|de|nessa|na))?(?: (?:musica|som|faixa))?(?: (?:ai|agora|por favor))*$/.test(t)) return go('skip');
 
-  const vol = /\bvolume\b/.test(t), value = /\b(\d{1,3})\b/.exec(t)?.[1];
-  if (vol && value !== undefined) return { type: 'volume', value: Math.min(100, Number(value)) };
-  if (/^(?:aumenta|aumente|aumentar|sobe|suba|subir|levanta)\b/.test(t)) return go('volumeUp');
-  if (/^(?:abaixa|abaixe|abaixar|baixa|baixe|baixar|diminui|diminua|diminuir)\b/.test(t)) return go('volumeDown');
-  if (/^(?:bloqueia|bloqueie|bloquear|bane|banir)\b/.test(t)) return { type: 'block' };
-  if (/^(?:retrocede|retroceda|retroceder|rebobina)\b/.test(t) || /^volta \d+ segundos?\b/.test(t)) return go('rewind');
-  if (/^(?:avanca|avance|avancar|adianta)\b/.test(t)) return go('forward');
-  if (/^(?:pula|pule|pular|passa|passe|passar|proxima|skip|esquipa|esquipar|skipa|skipar|troca|troque|trocar|tira)\b|^(?:vai )?(?:pra|para) (?:a )?proxima\b|^(?:muda|mude|mudar)(?: (?:de|a|essa))?(?: (?:musica|som|faixa))?(?: ai)?$/.test(t)) return go('skip');
-  if (/^(?:volta|volte|voltar|anterior)\b/.test(t)) return go('back');
-  if (/^(?:pausa|pause|pausar|para|pare|parar)\b/.test(t)) return { type: 'pause' };
-  if (/^(?:continua|continue|continuar|retoma|despausa|play)$|^(?:continua|continue|continuar|retoma|despausa) (?:a musica|o som|essa|tocando)/.test(t)) return { type: 'resume' };
+  const vol = /\bvolume\b/.test(t) && !/^(?:toca|toque|tocar)\b/.test(t), value = /\b(\d{1,3})\b/.exec(t)?.[1];
+  if (vol && value !== undefined && !/^(?:aumenta|aumente|aumentar|sobe|suba|abaixa|abaixe|baixa|diminui|diminua)\b.* em \d/.test(t)) return { type: 'volume', value: Math.min(100, Number(value)) };
+  const mine = !notMusic(t.split(' ').slice(1).join(' ')) && !/^(?:para|pare|parar) de (?!tocar|musica|som)/.test(t);
+  if (mine) {
+    if (/^(?:aumenta|aumente|aumentar|sobe|suba|subir|levanta)\b/.test(t)) return go('volumeUp');
+    if (/^(?:abaixa|abaixe|abaixar|baixa|baixe|baixar|diminui|diminua|diminuir)\b/.test(t)) return go('volumeDown');
+    if (/^(?:bloqueia|bloqueie|bloquear|bane|banir)\b/.test(t)) return { type: 'block' };
+    if (/^(?:retrocede|retroceda|retroceder|rebobina)\b/.test(t) || /^volta \d+ segundos?\b/.test(t)) return go('rewind');
+    if (/^(?:avanca|avance|avancar|adianta)\b/.test(t)) return go('forward');
+    if (/^(?:pula|pule|pular|passa|passe|passar|proxima|skip|esquipa|esquipar|skipa|skipar|troca|troque|trocar|tira)\b|^(?:vai )?(?:pra|para) (?:a )?proxima\b|^(?:muda|mude|mudar)(?: (?:de|a|essa))?(?: (?:musica|som|faixa))?(?: ai)?$/.test(t)) return go('skip');
+    if (/^(?:volta|volte|voltar|anterior)\b/.test(t)) return go('back');
+    if (/^(?:pausa|pause|pausar|para|pare|parar)\b/.test(t)) return { type: 'pause' };
+    if (/^(?:continua|continue|continuar|retoma|despausa|play)$|^(?:continua|continue|continuar|retoma|despausa) (?:a musica|o som|essa|tocando)/.test(t)) return { type: 'resume' };
+  }
 
-  const verb = /^(?:toca|toque|tocar|bota|bote|botar|coloca|coloque|colocar|poe|ponha|adiciona|adicione|adicionar|pede|pedir|(?:quero|queria) (?:ouvir|escutar)|solta)\b(?: (?:pra|para) tocar\b)?/.exec(t)?.[0];
-  if (!verb) return null;
+  const verb = /^(?:toca|toque|tocar|bota|bote|botar|coloca|coloque|colocar|poe|ponha|adiciona|adicione|adicionar|pede|pedir|tocasse|botasse|colocasse|(?:quero|queria) (?:ouvir|escutar)|(?:quero|queria)(?= (?:uma|aquela|alguma|um som)(?: musica)? d[aeo]s? )|ouvir|escutar|solta|roda|rode|rodar|manda|mande|mandar|mete|lanca|joga|jogue|procura|procure|procurar|busca|busque|buscar|bora de|vamos de|vamo de|ve(?= uma? ))\b(?: (?:pra|para) (?:tocar|rodar)\b)?/.exec(t)?.[0];
+  if (!verb) return endsWith(order);
   const rest = words.slice(verb.split(' ').length), name = rest.map(x => x.w).join(' ');
   if (/^(?:a )?(?:proxima|outra)(?: musica)?(?: ai)?$/.test(name)) return go('skip');
-  const skip = /^(?:(?:ai|ae|pra mim|para mim|pra gente|a musica|uma musica|musica|aquela musica|aquela|o som)\s+)+/.exec(`${name} `)?.[0].trim().split(' ').length ?? 0;
-  const drop = TAIL.exec(name)?.[0].trim().split(' ').length ?? 0;
+  if (THINGS.test(name)) return null;
+  const weak = WEAK.test(verb), some = SOME.exec(`${name} `)?.[0].trim() ?? '', left = name.slice(some.length).trim();
+  if (weak && !/\b(?:musica|som)\b/.test(some) && NOT_A_SONG.test(left)) return endsWith(order);
+  const one = (weak || /^(?:ai|ae)$/.test(some)) && /^uma? \S/.test(left) ? 1 : 0;  // "manda um Djavan"; "toca Um Dia" keeps it
+  const skip = (some ? some.split(' ').length : 0) + one;
+  const drop = NAMED_TAIL.test(name) ? 0 : TAIL.exec(name)?.[0].trim().split(' ').length ?? 0;
   const song = rest.slice(skip, rest.length - drop);
   if (!song.length || NOT_A_NAME.test(song.map(x => x.w).join(' '))) return /^(?:toca|toque|tocar|solta)/.test(verb) ? { type: 'resume' } : null;
   return { type: 'request', text: song.map(x => x.raw).join(' ').replace(/[.,!?]+$/, '').slice(0, 200) };

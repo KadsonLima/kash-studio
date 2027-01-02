@@ -30,6 +30,9 @@ const NOTICE_AGAIN_MS = 5 * 60_000;
 const MAX_REPLIES_WAITING = 10;
 /** a player whose song does not move for this long gives its place to another open overlay (long enough for most ads) */
 export const HANDOVER_MS = 20_000;
+/** the widget that was playing came back (an update, a network drop) and the song does not move: builds its player again, a few times */
+export const COMEBACK_MS = 12_000;
+const COMEBACK_TRIES = 2;
 /** time for the page to take the old player away before it builds another */
 export const REBUILD_MS = 700;
 
@@ -45,6 +48,7 @@ export class ChannelRuntime {
   private lastProgress = { playId: -1, position: 0 };
   private lastPlayer: string | null = null;  // page that last moved the song; saved, so an update of the server gives the sound back to it
   private proven: Client | null = null;      // the player, once it moved the song since this server started
+  private back: { by: Client; at: number; tries: number } | null = null;  // came back and has not moved the song yet
   private moved: { by: Client; at: number } | null = null;  // since when this player should be moving the song
   private replies: Promise<unknown> = Promise.resolve();
   private replying = 0;
@@ -186,7 +190,8 @@ export class ChannelRuntime {
     }
     this.clients.add(c);
     if (c.role === 'player' && !this.engine.playerConnected) { this.engine.setPlayerConnected(true); this.logEvent('widget.connected', {}); }
-    if (c.role === 'player') this.watch ??= setInterval(() => { this.handOver(); this.engine.checkStuck(); }, 5000).unref();
+    if (c.role === 'player' && c.id && c.id === this.lastPlayer) this.back = { by: c, at: Date.now(), tries: 0 };
+    if (c.role === 'player') this.watch ??= setInterval(() => { this.comeBack(); this.handOver(); this.engine.checkStuck(); }, 5000).unref();
     c.ws.send(JSON.stringify({ type: 'hello', role: c.role ?? 'dashboard', position: this.position(), state: this.state(), design, assetBase: '/media/' } satisfies ServerMessage));
     if (c.kind === 'dashboard') c.ws.send(JSON.stringify({ type: 'chat', status: this.chatStatus } satisfies ServerMessage));
   }
@@ -209,6 +214,17 @@ export class ChannelRuntime {
     if (!next) return;
     this.d.log('player is not moving, another overlay takes over', { userId: this.userId });
     this.pass(player, next, now);
+  }
+  /** Presses "Destravar" by itself for who came back stuck. Nobody else is touched: building the player again cuts the sound */
+  private comeBack(now = Date.now()) {
+    const b = this.back, s = this.state();
+    if (!b) return;
+    if (b.by.role !== 'player' || !this.clients.has(b.by) || this.proven === b.by || b.tries >= COMEBACK_TRIES) { this.back = null; return; }
+    if (!s.current || s.paused) { b.at = now; return; }
+    if (now - b.at < COMEBACK_MS) return;
+    b.at = now; b.tries++;
+    this.d.log('came back stuck, building the player again', { userId: this.userId, tries: b.tries });
+    this.unstick();
   }
   private tellRole(c: Client, role: 'player' | 'mirror') { if (c.ws.readyState === 1) c.ws.send(JSON.stringify({ type: 'role', role, position: this.position() } satisfies ServerMessage)); }
   private pass(player: Client, next: Client, now: number) {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.10
+- Comandos de voz: o DJ entende muito mais jeitos de pedir a mesma coisa ("bota outra", "tá baixinho", "deixa em oitenta", "mete um Djavan") e deixa de obedecer a frases do jogo ("pula o muro", "abaixa a arma").
+- "Volta o som" depois de "muta" devolve o volume de antes.
+- Depois de uma atualização ou queda de internet, o widget que voltou travado se destrava sozinho.
+
 ## 0.20.9
 - Antes de uma atualização, o chat dos canais em uso recebe um aviso de que a música pode travar por alguns segundos, com um resumo do que mudou.
 - Comandos de voz: mais jeitos de pular ("quero pular a música", "mano, pula essa"), e "para pular a música" não pausa mais.

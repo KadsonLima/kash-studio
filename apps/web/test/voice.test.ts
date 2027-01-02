@@ -157,3 +157,11 @@ it('what he did not understand can be said again without the name', async () => 
   expect(calls).toEqual([['/api/music/shortcut', { action: 'skip' }]]);
   hear(['DJ xablau'], now + 20_000); hear(['pula essa'], now + 30_000); await settle(); expect(calls).toHaveLength(1);
 });
+
+it('the sound comes back at the volume it had before "muta"', async () => {
+  mock();
+  let volume = 70;
+  const was = fetch; vi.stubGlobal('fetch', vi.fn(async (u: string, o: any) => { if (u === '/api/music/state') return new Response(JSON.stringify({ volume })); if (u === '/api/music/control') { const b = JSON.parse(o.body); if (b.action === 'volume') volume = b.value; } return was(u, o); }));
+  hear(['DJ muta']); await settle(); expect(volume).toBe(0);
+  hear(['DJ volta o som']); await settle(); expect(volume).toBe(70);
+});

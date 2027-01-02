@@ -43,16 +43,18 @@ const DONE: Record<string, string> = { skip: 'Pulei a música', back: 'Voltei a 
 /** the DJ's voice in the widget; the server stays silent when it is off. Never gets in the way of the command */
 const dj = (moment: DjVoiceMoment) => void api('/api/music/dj', { body: { moment } }).catch(() => {});
 const SPOKEN: Partial<Record<string, DjVoiceMoment>> = { skip: 'skip', back: 'back', volumeUp: 'volumeUp', volumeDown: 'volumeDown' };
+let mutedFrom = 0;  // "muta" ... "volta o som"
 async function run(c: VoiceCommand): Promise<string> {
   const control = (body: object) => api('/api/music/control', { body });
   switch (c.type) {
     case 'request': await api('/api/music/request', { body: { text: c.text, voice: true } }); return `Pedi: ${c.text}`;
     case 'shortcut': { await api('/api/music/shortcut', { body: { action: c.action } }); const m = SPOKEN[c.action]; if (m) dj(m); } return DONE[c.action];
     case 'pause': await control({ action: 'pause' }); dj('pause'); return 'Pausei';
-    case 'resume': await control({ action: 'resume' }); dj('resume'); return 'Continuei';
+    case 'resume': if (mutedFrom) { const back = mutedFrom; mutedFrom = 0; if ((await api<PublicState>('/api/music/state')).volume === 0) await control({ action: 'volume', value: back }); } await control({ action: 'resume' }); dj('resume'); return 'Continuei';
     case 'volume': {
       const { volume } = await api<PublicState>('/api/music/state');
       await control({ action: 'volume', value: c.value });
+      mutedFrom = c.value ? 0 : volume || mutedFrom;
       if (c.value !== volume) dj(c.value > volume ? 'volumeUp' : 'volumeDown');
       return `Volume em ${c.value}`;
     }
