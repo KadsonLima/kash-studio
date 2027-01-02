@@ -58,7 +58,7 @@ it('only people with the role record, only after agreeing, and nothing plays bef
   // who recorded takes it back: the voice leaves the list and the DJ goes back to the first one
   await other.del(`/api/dj/recordings/${next.id}`); expect(await hear(`/media/dj/${next.id}`)).toBe(200);
   expect((await ana.del(`/api/dj/recordings/${next.id}`)).body.recordings).toEqual([]);
-  expect((await other.get('/api/dj/voices')).body.map((v: any) => v.id)).toEqual(['jamaica', 'ana']);
+  expect((await other.get('/api/dj/voices')).body.map((v: any) => v.id)).toEqual(['jamaica', 'ana', 'raquel', 'fernando']);
   expect((await other.post('/api/music/dj', { moment: 'called' })).body.spoke).toBe(true);
   const back = await player.next('dj'); expect(DJ_LINES.called).toContain(back.line); expect(back).toMatchObject({ voice: 'jamaica', url: null });
   player.ws.close();
@@ -71,5 +71,5 @@ it('what the owner records completes the voice that came with the site', async (
   const rec = (await send(boss.cookie, 'oi-1')).body, voice = (await boss.get('/api/admin/dj-voices')).body.find((v: any) => v.base === 'jamaica');
   await boss.call('PATCH', `/api/admin/dj-voices/${voice.id}`, { approve: [rec.id], live: true });
   const list = (await boss.get('/api/dj/voices')).body;
-  expect(list).toHaveLength(2); expect(list[0]).toMatchObject({ id: 'jamaica', lines: before + 1 });
+  expect(list).toHaveLength(4); expect(list[0]).toMatchObject({ id: 'jamaica', lines: before + 1 });
 }, 60_000);

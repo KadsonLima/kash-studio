@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.4
+- Mais duas vozes no DJ, neutras e tranquilas: Raquel e Fernando, com 133 falas cada, feitas com IA na ElevenLabs.
+
 ## 0.20.3
 - Voz da Ana Alice no DJ: 133 falas, feitas com IA na ElevenLabs.
 
