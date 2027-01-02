@@ -45,7 +45,8 @@ export function beforeWake(text: string, wake: string): string {
   return '';
 }
 
-const FILLER = /^(?:(?:por favor|sera que|(?:eu )?(?:quero|queria|gostaria) que (?:voce|ce|tu)|(?:voce|ce|tu) (?:pode|podia|consegue)|(?:da|tem como|consegue|podia|vamos|vamo|bora)(?: (?:pra|para))?(?= (?:voce )?(?:pular|passar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|botar|colocar|bloquear|banir|avancar|retroceder|dar|proxima))|tem como|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
+// "pra pular" is often written "para pular": that is not the order to stop
+const FILLER = /^(?:(?:por favor|cara|mano|meu|porra|po|mas|olha|escuta|faz(?: o| um)? favor(?: de)?|(?:e |eh )?(?:(?:eu )?(?:quero|queria|vou|vamos|preciso)|deixa eu|deixa|(?:e |eh )?(?:pra|para)|e|eh)(?= (?:pular|passar|skipar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|bloquear|banir|avancar|retroceder)\b)|sera que|(?:eu )?(?:quero|queria|gostaria) que (?:voce|ce|tu)|(?:voce|ce|tu) (?:pode|podia|consegue)|(?:da|tem como|consegue|podia|vamos|vamo|bora)(?: (?:pra|para))?(?= (?:voce )?(?:pular|passar|trocar|mudar|pausar|parar|continuar|voltar|aumentar|abaixar|baixar|diminuir|subir|tocar|botar|colocar|bloquear|banir|avancar|retroceder|dar|proxima))|tem como|ai|ae|o|oh|ei|entao|agora|pode|vai|me|pra mim|para mim)\s+)+/;
 const TAIL = /(?:\s+(?:por favor|ai|ae|pra mim|para mim|pra gente|para a gente|agora|no youtube))+$/;
 const NOT_A_NAME = /^(?:(?:a|essa|outra|uma|mais uma) )?(?:musica|proxima|outra|som|faixa|essa|ela)?(?: (?:musica|faixa))?$/;
 
@@ -62,6 +63,8 @@ function messageOf(t: string, messages: readonly VoiceMessage[]): VoiceCommand |
 export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = []): VoiceCommand | null {
   const words = split(spoken);
   let t = words.map(x => x.w).join(' ');
+  const whole = t && messageOf(t, messages);  // before the lead goes away: "meu Discord"
+  if (whole) return whole;
   const lead = FILLER.exec(`${t} `)?.[0].trim();
   if (lead) { words.splice(0, lead.split(' ').length); t = words.map(x => x.w).join(' '); }
   if (!t) return null;
@@ -78,6 +81,8 @@ export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = [
   if (/^(?:da|dar) uma (?:abaixad|diminuid)/.test(t)) return go('volumeDown');
   if (/^(?:(?:toca|toque|tocar|bota|coloca|poe)(?: de novo)? )?(?:a |essa )?(?:musica )?anterior(?: de novo| ai)?$/.test(t)) return go('back');
 
+  if (/^(?:pulo|pulou|pulei|pulamos|pulando|pulha|bula|puxa|skipou|skipando|skip|(?:da|dar|mete) (?:um )?(?:skip|pulo))(?: (?:a|essa|de|nessa|na))?(?: (?:musica|som|faixa))?(?: (?:ai|agora|por favor))*$/.test(t)) return go('skip');
+
   const vol = /\bvolume\b/.test(t), value = /\b(\d{1,3})\b/.exec(t)?.[1];
   if (vol && value !== undefined) return { type: 'volume', value: Math.min(100, Number(value)) };
   if (/^(?:aumenta|aumente|aumentar|sobe|suba|subir|levanta)\b/.test(t)) return go('volumeUp');
@@ -85,7 +90,7 @@ export function parseVoice(spoken: string, messages: readonly VoiceMessage[] = [
   if (/^(?:bloqueia|bloqueie|bloquear|bane|banir)\b/.test(t)) return { type: 'block' };
   if (/^(?:retrocede|retroceda|retroceder|rebobina)\b/.test(t) || /^volta \d+ segundos?\b/.test(t)) return go('rewind');
   if (/^(?:avanca|avance|avancar|adianta)\b/.test(t)) return go('forward');
-  if (/^(?:pula|pule|pular|passa|passe|passar|proxima|skip|esquipa|skipa|troca|troque|trocar|tira)\b|^(?:vai )?(?:pra|para) (?:a )?proxima\b|^(?:muda|mude|mudar)(?: (?:de|a|essa))?(?: (?:musica|som|faixa))?(?: ai)?$/.test(t)) return go('skip');
+  if (/^(?:pula|pule|pular|passa|passe|passar|proxima|skip|esquipa|esquipar|skipa|skipar|troca|troque|trocar|tira)\b|^(?:vai )?(?:pra|para) (?:a )?proxima\b|^(?:muda|mude|mudar)(?: (?:de|a|essa))?(?: (?:musica|som|faixa))?(?: ai)?$/.test(t)) return go('skip');
   if (/^(?:volta|volte|voltar|anterior)\b/.test(t)) return go('back');
   if (/^(?:pausa|pause|pausar|para|pare|parar)\b/.test(t)) return { type: 'pause' };
   if (/^(?:continua|continue|continuar|retoma|despausa|play)$|^(?:continua|continue|continuar|retoma|despausa) (?:a musica|o som|essa|tocando)/.test(t)) return { type: 'resume' };

@@ -59,9 +59,25 @@ export default function DjGuidePage() {
         {ALSO.map(a => <Row key={a.moment} a={<span className="font-normal">{a.when}</span>} c={says([a.moment])} />)}
       </Table>
 
+      <Card title="Quando o chat mexe na música" action={<Pill tone={s.dj.enabled && s.dj.chatMusic ? 'ok' : 'mute'}>{s.dj.enabled && s.dj.chatMusic ? 'Ligado' : 'Desligado'}</Pill>}>
+        <p className="text-sm">Ligue <b>Falar quando o chat mexe na música</b> em <Link className="underline" to="/music/queue">Fila e player</Link>. Aí ele fala quando alguém do chat <b>adiciona</b> uma música ou <b>pula</b> a que está tocando, também por votação.</p>
+        <p className="mt-2 text-sm text-mute">Ele não fala todas as vezes: você escolhe o tempo mínimo entre uma fala e outra, de 30 segundos a 10 minutos. Os pedidos funcionam normalmente nesse meio tempo.</p>
+      </Card>
+
+      <Card title="O chat conversando com ele" action={<Pill tone={s.dj.enabled && s.dj.chat ? 'ok' : 'mute'}>{s.dj.enabled && s.dj.chat ? 'Ligado' : 'Desligado'}</Pill>}>
+        <p className="text-sm">Ligue <b>Conversar com o chat</b> em <Link className="underline" to="/music/queue">Fila e player</Link>. Aí quem está no chat escreve <b>!dj</b> e um dos assuntos da conversa, e ouve a resposta na live:</p>
+        <p className="mt-3 flex flex-wrap gap-1.5 text-sm">{['!dj tudo bem?', '!dj tem alguma piada?', '!dj quem é você?', '!dj manda um salve pro chat'].map(x => <span key={x} className="rounded-md border border-line bg-bg px-2 py-0.5">{x}</span>)}</p>
+        <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-mute marker:text-line">
+          <li>É só conversa. Por aqui, o chat não pula, não pede música e não mexe no volume.</li>
+          <li>Você escolhe quem pode e o tempo entre uma resposta e outra, que é o mesmo das falas de música. A mesma pessoa espera pelo menos 3 minutos.</li>
+          <li>Você tem a vez: depois que fala com ele, o chat espera 20 segundos.</li>
+          <li>Quem escreve fora da vez ou sobre outro assunto não recebe resposta nenhuma.</li>
+        </ul>
+      </Card>
+
       <Card title="Quando ele fica quieto">
         <ul className="list-disc space-y-1.5 pl-5 text-sm text-mute marker:text-line">
-          <li>Com os comandos e pedidos do chat. Ele responde só à sua voz.</li>
+          <li>Com o chat, se as duas opções dele estão desligadas. Mesmo ligadas, ele não fala quando o chat pausa ou muda o volume.</li>
           <li>Quando você usa os botões do painel ou os atalhos do teclado.</li>
           <li>Quando você fala sem chamar por “{wake}”, a não ser que vocês estejam no meio de uma conversa ou ele tenha pedido para repetir.</li>
           <li>Quando o pedido não entra porque a música já está na fila.</li>

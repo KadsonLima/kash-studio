@@ -50,6 +50,7 @@ export interface Effects {
   reply(text: string, command: CommandId): void;        // answer in the Twitch chat (if enabled)
   seek(playId: number, position: number): void;
   dj?(moment: DjMoment): void;                          // the DJ's voice, if the streamer turned it on
+  djChat?(moment: DjMoment): void;                      // the same, for what the chat did: speaks now and then
 }
 
 export interface EngineOptions {
@@ -143,6 +144,11 @@ export class MusicEngine {
   }
 
   // ───────────── chat ─────────────
+  /** true when the message is one of the channel's commands, or comes from somebody blocked: nobody else should use it */
+  takes(a: Actor, message: string) { return !!this.commandFor((message.trim().split(/\s+/)[0] ?? '').toLowerCase()) || this.settings.rules.blockedUsers.some(u => u.toLowerCase() === a.login); }
+  /** a warning on the widget only */
+  toast(text: string) { this.fx.notice({ id: ++this.noticeSeq, kind: 'success', text }); }
+
   async handleChat(a: Actor, message: string): Promise<void> {
     const [word = '', ...rest] = message.trim().split(/\s+/);
     const id = this.commandFor(word.toLowerCase());
@@ -255,7 +261,8 @@ export class MusicEngine {
     const t: Track = { key: newKey(), videoId, title, requester: { login: a.login, name: a.name }, source, durationSec: info?.durationSec };
     this.enqueue([t], this.hasPriority(a));
     const added = `🎵 @${a.name} adicionou: ${title || 'nova música'}`;
-    if (byVoice) this.fx.dj?.(this.startsNow() ? 'requestNow' : 'request');
+    const moment = this.startsNow() ? 'requestNow' : 'request';
+    if (byVoice) this.fx.dj?.(moment); else if (source === 'chat') this.fx.djChat?.(moment);
     this.say('success', added, 'request', `${added} · ${this.startsNow() ? 'já vai tocar' : `${this.s.queue.indexOf(t) + 1}ª da fila`}`);
     this.fx.event('music.requested', { login: a.login, name: a.name, videoId, title, source });
     this.afterEnqueue();
@@ -288,6 +295,7 @@ export class MusicEngine {
     }
     if (!fresh.length) return fail('nenhuma música dessa playlist pode tocar aqui');
     this.enqueue(fresh, this.hasPriority(a));
+    if (source === 'chat') this.fx.djChat?.(this.startsNow() ? 'requestNow' : 'request');
     const added = `🎶 @${a.name} adicionou ${fresh.length} ${fresh.length === 1 ? 'música' : 'músicas'} da playlist`;
     const names = fresh.slice(0, 3).map(t => t.title).filter(Boolean), more = fresh.length - names.length;
     this.say('success', added, 'request', names.length ? `${added}: ${names.join(' · ')}${more ? ` e mais ${more}` : ''}` : added);
@@ -454,6 +462,7 @@ export class MusicEngine {
     if (!cur) return;
     if (this.can(a, 'skipDirect') || cur.requester?.login === a.login) {
       this.say('success', `⏭️ @${a.name} pulou a música`, 'skip');
+      this.fx.djChat?.('skip');
       return this.next('skipped');
     }
     if (!this.can(a, 'voteSkip')) return;
@@ -462,6 +471,7 @@ export class MusicEngine {
     this.fx.event('vote.updated', { login: a.login, count: this.votes.size, needed: this.settings.rules.votesToSkip });
     if (this.votes.size >= this.settings.rules.votesToSkip) {
       this.say('success', '⏭️ O chat votou e pulou a música', 'skip');
+      this.fx.djChat?.('skip');
       return this.next('skipped');
     }
     if (!voted) this.fx.reply(`🗳️ @${a.name} votou para pular (${this.votes.size}/${this.settings.rules.votesToSkip})`, 'skip');

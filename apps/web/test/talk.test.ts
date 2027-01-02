@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest';
-import { DJ_TALK_MOMENTS } from '@kash/contracts';
+import { DJ_TALK_MOMENTS, parseTalk, parseTalkLoose } from '@kash/contracts';
 import natural from './falas-naturais.json';
-import { parseTalk, parseTalkLoose } from '../src/lib/voiceTalk.ts';
 import { beforeWake, parseVoice } from '../src/lib/voiceCommands.ts';
 
 const SAID: Record<string, string[]> = {

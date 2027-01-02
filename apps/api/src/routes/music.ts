@@ -47,7 +47,9 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver, djVo
   // the DJ answering a voice command, or small talk
   app.post('/api/music/dj', { config: { rateLimit: { max: 60, timeWindow: '1 minute' } } }, async req => {
     const { moment } = z.object({ moment: z.enum([...DJ_VOICE_MOMENTS, ...DJ_TALK_MOMENTS]) }).parse(req.body);
-    const line = (await rt(req)).speak(moment);
+    const r = await rt(req);
+    r.djChat.heardVoice();
+    const line = r.speak(moment);
     return { ok: true, spoke: !!line, asks: !!line && DJ_ASKS.has(line) };
   });
 
@@ -80,7 +82,7 @@ export function musicRoutes(app: FastifyInstance, { db, runtimes, resolver, djVo
   app.post('/api/music/simulate', async req => {
     const b = z.object({ login: z.string().regex(/^\w{1,25}$/), roles: z.array(z.enum(ROLES)).max(5), text: z.string().max(500) }).parse(req.body);
     const r = await rt(req);
-    await r.engine.handleChat({ login: b.login.toLowerCase(), name: b.login, roles: new Set(b.roles) }, b.text);
+    await r.fromChat({ login: b.login.toLowerCase(), name: b.login, roles: new Set(b.roles) }, b.text);
     return r.state();
   });
 

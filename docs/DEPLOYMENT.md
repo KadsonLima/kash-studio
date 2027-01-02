@@ -42,7 +42,7 @@ server {
 - `web`: build do painel servido pelo nginx com CSP e proxy de `/api`, `/media`, `/ws` para a API.
 
 ## Operação
-- **Atualizar:** `docker compose up -d --build` (migrações rodam no start).
+- **Atualizar:** `docker compose build`, depois `sh infrastructure/avisar-atualizacao.sh "resumo curto do que mudou"` e por fim `docker compose up -d` (migrações rodam no start). O script avisa no chat dos canais em uso, pela conta de cada streamer, e só onde "Responder no chat" está ligado, o chat está conectado e há um widget aberto.
 - **Backup:** `docker compose exec postgres pg_dump -U kash kash > backup.sql` + volume `uploads` + a `ENCRYPTION_KEY`.
 - **Trocar a `ENCRYPTION_KEY`:** os tokens da Twitch e as URLs do OBS salvas ficam ilegíveis; os streamers precisam reconectar a Twitch e copiar nova URL. Não troque sem necessidade.
 - **Saúde:** `GET /api/health`.

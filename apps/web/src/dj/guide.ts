@@ -5,7 +5,7 @@ import texts from '../recorder/falas.json';
 export interface Order { does: string; say: string[]; moments: DjMoment[]; note?: string }
 export const ORDERS: Order[] = [
   { does: 'Pede uma música', say: ['toca Djavan Oceano', 'bota Evidências', 'quero ouvir Anitta'], moments: ['request', 'requestNow', 'requestRefused'], note: 'Ele muda a resposta se a música entra na fila, toca na hora ou não pode tocar.' },
-  { does: 'Pula a música', say: ['pula', 'próxima', 'passa essa música', 'troca', 'toca outra'], moments: ['skip'] },
+  { does: 'Pula a música', say: ['pula', 'pular a música', 'próxima', 'passa essa música', 'troca', 'toca outra'], moments: ['skip'] },
   { does: 'Volta para a música anterior', say: ['volta', 'anterior'], moments: ['back'] },
   { does: 'Pausa', say: ['pausa', 'para'], moments: ['pause'] },
   { does: 'Continua de onde parou', say: ['continua', 'play', 'toca'], moments: ['resume'] },

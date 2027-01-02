@@ -1,8 +1,7 @@
 import { useSyncExternalStore } from 'react';
-import type { DjTalkMoment, DjVoiceMoment, MusicSettings, PublicState, VoiceMessage } from '@kash/contracts';
+import { parseTalk, parseTalkLoose, type DjTalkMoment, type DjVoiceMoment, type MusicSettings, type PublicState, type VoiceMessage } from '@kash/contracts';
 import { api } from './api.ts';
 import { DEFAULT_WAKE, afterWake, beforeWake, cleanWake, parseVoice, type VoiceCommand } from './voiceCommands.ts';
-import { parseTalk, parseTalkLoose } from './voiceTalk.ts';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // The browser turns speech into text (in Chrome, with Google's service); only a sentence with the wake word does something.

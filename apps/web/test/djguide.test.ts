@@ -1,9 +1,8 @@
 import { expect, it } from 'vitest';
-import { DJ_LINES, DJ_TALK_MOMENTS, DJ_VOICES, type DjMoment } from '@kash/contracts';
+import { parseTalk, DJ_LINES, DJ_TALK_MOMENTS, DJ_VOICES, type DjMoment } from '@kash/contracts';
 import { Dj } from '../../../packages/music-engine/src/dj.ts';
 import { ALSO, ORDERS, TALKS, exampleOf, knownLines } from '../src/dj/guide.ts';
 import { parseVoice } from '../src/lib/voiceCommands.ts';
-import { parseTalk } from '../src/lib/voiceTalk.ts';
 
 const DOES: Record<string, object> = {
   'Pede uma música': { type: 'request' }, 'Pula a música': { action: 'skip' }, 'Volta para a música anterior': { action: 'back' }, Pausa: { type: 'pause' }, 'Continua de onde parou': { type: 'resume' },

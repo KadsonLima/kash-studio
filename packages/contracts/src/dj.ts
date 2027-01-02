@@ -77,7 +77,10 @@ export const DJ_BUILT_IN: Record<DjVoice, readonly string[]> = {
 /** a voice the streamer can choose: one of these, or one recorded on the site (its id is then a uuid) */
 export interface DjVoiceOption { id: string; name: string; description: string; lines: number }
 
-/** the DJ answers only the streamer's voice: with a busy chat he would never stop talking */
-export const DjSettingsSchema = z.object({ enabled: z.boolean(), volume: z.number().int().min(0).max(100), voice: z.string().regex(/^[a-z0-9-]{1,40}$/).default('jamaica') }).strict();
+/** who in the chat can talk to him, when the streamer lets the chat talk */
+export const DJ_CHAT_WHO = { everyone: 'Todo mundo', subscribers: 'Inscritos, VIPs e moderadores', moderators: 'Só moderadores' } as const;
+/** The DJ answers the streamer's voice. The chat is off unless asked for: songs it adds or skips (chatMusic), and talk with "!dj ..." (chat), both far apart: with a busy chat he would never stop talking */
+export const DjSettingsSchema = z.object({ enabled: z.boolean(), volume: z.number().int().min(0).max(100), voice: z.string().regex(/^[a-z0-9-]{1,40}$/).default('jamaica'),
+  chatMusic: z.boolean().default(false), chat: z.boolean().default(false), chatWho: z.enum(['everyone', 'subscribers', 'moderators']).default('everyone'), chatEverySec: z.number().int().min(30).max(600).default(60) }).strict();
 export type DjSettings = z.infer<typeof DjSettingsSchema>;
-export const DEFAULT_DJ: DjSettings = { enabled: false, volume: 80, voice: 'jamaica' };
+export const DEFAULT_DJ: DjSettings = { enabled: false, volume: 80, voice: 'jamaica', chatMusic: false, chat: false, chatWho: 'everyone', chatEverySec: 60 };

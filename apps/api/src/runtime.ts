@@ -1,7 +1,7 @@
 import type { PrismaClient, Prisma } from '@prisma/client';
 import type WebSocket from 'ws';
 import { DEFAULT_MUSIC_SETTINGS, MusicSettingsSchema, type ChatReply, type ChatStatus, type CommandId, type DjMoment, type MusicSettings, type Notice, type PublicState, type ServerMessage, type Shortcut, type WidgetDesign } from '@kash/contracts';
-import { Dj, MusicEngine, type Resolver, type Snapshot } from '@kash/music-engine';
+import { Dj, DjChat, MusicEngine, type Actor, type Resolver, type Snapshot } from '@kash/music-engine';
 import { decrypt, encrypt } from './crypto.ts';
 import { EventSubChat, type TwitchApi } from './twitch.ts';
 import type { Env } from './env.ts';
@@ -21,6 +21,12 @@ export function readSettings(raw: unknown): MusicSettings {
   return ok.success ? ok.data : structuredClone(d);
 }
 
+/** said in the chats before an update, so people know why the music stops; `news` is what changed, in a few words */
+export function updateNotice(news = '') {
+  const what = news.replace(/\s+/g, ' ').trim();
+  return `⏳ Um minutinho! O Jamaica Studio está atualizando. A música pode travar por alguns segundos e já volta sozinha.${what ? ` 🆕 ${what.length > 300 ? `${what.slice(0, 299)}…` : what}` : ''}`;
+}
+const NOTICE_AGAIN_MS = 5 * 60_000;
 const MAX_REPLIES_WAITING = 10;
 /** a player whose song does not move for this long gives its place to another open overlay (long enough for most ads) */
 export const HANDOVER_MS = 20_000;
@@ -44,6 +50,7 @@ export class ChannelRuntime {
   private replying = 0;
   private replySeq = 0;
   private dj = new Dj();
+  readonly djChat = new DjChat();
 
   constructor(readonly userId: string, readonly login: string, private twitchId: string, private d: Deps) {}
 
@@ -59,7 +66,8 @@ export class ChannelRuntime {
         notice: (n, cmd) => this.notice(n, cmd),
         reply: (text, cmd) => this.reply(text, cmd),
         seek: (playId, position) => this.broadcast({ type: 'seek', playId, position }, 'overlay'),
-        dj: moment => this.speak(moment),
+        dj: moment => { this.djChat.heardVoice(); this.speak(moment); },
+        djChat: moment => { if (this.djChat.music(this.engine.settings.dj) && this.speak(moment)) this.djChat.answered(); },
       },
     });
     const was = saved(ch.state);
@@ -128,6 +136,16 @@ export class ChannelRuntime {
     if (!line) return null;
     player.ws.send(JSON.stringify({ type: 'dj', line, volume: dj.volume, voice: this.d.djVoices.builtIn(dj.voice), url: have.get(line) ?? null } satisfies ServerMessage));
     return line;
+  }
+
+  /** a chat message: one of the commands, or "!dj ..." when the streamer lets the chat talk to him */
+  async fromChat(a: Actor, text: string) {
+    await this.engine.handleChat(a, text);
+    if (this.engine.takes(a, text)) return;
+    const moment = this.djChat.ask(a, text, this.engine.settings.dj);
+    if (!moment || !this.speak(moment)) return;  // no widget open, or nothing recorded: the turn is still free
+    this.djChat.answered(a);
+    this.engine.toast(`🎙️ O DJ respondeu @${a.name}`);
   }
 
   /** one at a time, so answers keep their order; in a flood the extra ones are dropped instead of arriving late */
@@ -256,7 +274,7 @@ export class ChannelRuntime {
     this.chat = new EventSubChat({
       api: this.d.twitch, broadcasterId: this.twitchId,
       getToken: f => this.token(f),
-      onMessage: m => void this.engine.handleChat({ login: m.login, name: m.name, roles: m.roles }, m.text).catch(e => this.d.log('chat command failed', String(e))),
+      onMessage: m => void this.fromChat({ login: m.login, name: m.name, roles: m.roles }, m.text).catch(e => this.d.log('chat command failed', String(e))),
       onStatus: status => this.setChatStatus(status),
       log: this.d.log,
     });
@@ -286,6 +304,10 @@ export class ChannelRuntime {
     if (problem) this.lastVoiceMessage = before;
     return problem;
   }
+
+  /** using it now: a widget open, the chat connected, and the streamer lets the site write there */
+  get reachable() { return !!this.chat && this.chatStatus === 'connected' && this.chatReplies && [...this.clients].some(c => c.kind === 'overlay' && c.ws.readyState === 1); }
+  announce(text: string) { return this.say(text); }
 
   /** null when the message is in the chat, otherwise why it is not */
   private async say(text: string): Promise<string | null> {
@@ -321,6 +343,14 @@ export class Runtimes {
   async boot() {
     const accounts = await this.d.db.twitchAccount.findMany({ where: { chatEnabled: true, user: { blocked: false } }, select: { userId: true } });
     await Promise.all(accounts.map(a => this.get(a.userId).catch(e => this.d.log('boot channel failed', String(e)))));
+  }
+  private noticeAt = -Infinity;
+  /** warns the channels that are using the site that it is about to be updated; twice in a row counts as one */
+  async announceUpdate(news = '', now = Date.now()) {
+    if (now - this.noticeAt < NOTICE_AGAIN_MS) return { sent: 0, failed: 0, repeated: true };
+    this.noticeAt = now;
+    const problems = await Promise.all((await this.loaded()).filter(r => r.reachable).map(r => r.announce(updateNotice(news))));
+    return { sent: problems.filter(p => p === null).length, failed: problems.filter(p => p !== null).length, repeated: false };
   }
   async shutdown() { for (const r of await this.loaded()) await r.shutdown(); }
 }

@@ -143,7 +143,7 @@ function Simulator() {
   const [login, setLogin] = useState('espectador_teste');
   const [roles, setRoles] = useState<Role[]>([]);
   const [text, setText] = useState('');
-  const examples = live.state ? [`${live.state.commandNames.request} https://youtu.be/dQw4w9WgXcQ`, live.state.commandNames.skip, '!fila', '!tocando'] : [];
+  const examples = live.state ? [`${live.state.commandNames.request} https://youtu.be/dQw4w9WgXcQ`, live.state.commandNames.skip, '!fila', '!tocando', '!dj tudo bem?'] : [];
   return <Card title={<span className="flex items-center gap-2"><FlaskConical size={16} className="text-accent" />Simular chat</span>} className="h-fit">
     <p className="mb-3 text-xs text-mute">Teste comandos sem abrir a Twitch. Roda no seu canal, com os cargos que você escolher. Com as respostas ligadas em <Link className="text-ink underline" to="/music/commands">Comandos</Link>, elas vão de verdade para o seu chat.</p>
     <form className="space-y-3" onSubmit={e => { e.preventDefault(); if (text.trim()) void run('sim', () => api('/api/music/simulate', { body: { login, roles: roles.filter(r => r !== 'everyone'), text } }).then(s => { live.setState(s); setText(''); })); }}>

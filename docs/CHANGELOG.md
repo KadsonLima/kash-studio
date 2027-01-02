@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.9
+- Antes de uma atualização, o chat dos canais em uso recebe um aviso de que a música pode travar por alguns segundos, com um resumo do que mudou.
+- Comandos de voz: mais jeitos de pular ("quero pular a música", "mano, pula essa"), e "para pular a música" não pausa mais.
+- O DJ pode falar quando alguém do chat adiciona ou pula uma música, com um tempo mínimo entre as falas. Vem desligado.
+- O chat pode conversar com o DJ escrevendo `!dj` e a frase. Vem desligado; o dono escolhe quem pode e o tempo entre as respostas. Só conversa: não dá comandos.
+
 ## 0.20.8
 - O DJ entende a conversa pelo assunto da frase quando é chamado pelo nome, e mais jeitos de dar os comandos. O papo continua por alguns segundos sem repetir o nome, e dá para repetir o que ele não entendeu.
 

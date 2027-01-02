@@ -7,3 +7,4 @@ export * from './keyboard.ts';
 export * from './transition.ts';
 export * from './pressFx.ts';
 export * from './dj.ts';
+export * from './talk.ts';

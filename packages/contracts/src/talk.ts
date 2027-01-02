@@ -1,4 +1,4 @@
-import type { DjTalkMoment } from '@kash/contracts';
+import type { DjTalkMoment } from './dj.ts';
 
 // Small talk with the DJ. The whole sentence has to be one of these, so a song, an order or a talk with the chat is never taken for it.
 const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}\s-]/gu, ' ').replace(/\s+/g, ' ').trim();

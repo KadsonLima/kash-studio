@@ -284,7 +284,25 @@
   "passa pra próxima",
   "vai pra próxima música",
   "consegue trocar essa música",
-  "próxima música por favor"
+  "próxima música por favor",
+  "pular a música",
+  "quero pular a música",
+  "eu quero pular essa música",
+  "vou pular a música",
+  "para pular a música",
+  "pra pular a música",
+  "é pular a música",
+  "mano pula a música",
+  "cara pula essa",
+  "pulou a música",
+  "pulo a música",
+  "pulando a música",
+  "skipar",
+  "dá um skip",
+  "esquipar a música",
+  "deixa eu pular",
+  "faz favor de pular a música",
+  "pula música"
  ],
  "CMD pause": [
   "dá um pause",
@@ -295,7 +313,11 @@
   "você pode parar a música",
   "pausa aí rapidinho",
   "dá uma pausa",
-  "por favor pausa a música"
+  "por favor pausa a música",
+  "para",
+  "para aí",
+  "quero pausar a música",
+  "mano pausa aí"
  ],
  "CMD resume": [
   "dá play",
@@ -360,7 +382,10 @@
   "toca Para de Falar",
   "bota Piada do Ary Toledo",
   "toca Anterior do Fulano",
-  "toca Te Amo"
+  "toca Te Amo",
+  "mano toca Djavan",
+  "quero tocar Alcione",
+  "toca Pula Fogueira"
  ],
  "CMD block": [
   "pode bloquear essa",
@@ -387,6 +412,8 @@
   "liga a luz do quarto",
   "qual o placar do jogo",
   "abre o OBS pra mim",
-  "esse mapa é muito grande"
+  "esse mapa é muito grande",
+  "pulou a cerca do vizinho ontem",
+  "não quero pular"
  ]
 }

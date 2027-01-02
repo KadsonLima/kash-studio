@@ -1,7 +1,7 @@
 import { it, expect, vi } from 'vitest';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { DEFAULT_MUSIC_SETTINGS } from '@kash/contracts';
-import { ChannelRuntime } from '../src/runtime.ts';
+import { ChannelRuntime, Runtimes, updateNotice } from '../src/runtime.ts';
 import { chatProblem, EventSubChat, rolesFromBadges, TwitchApi, TwitchError, type ChatMessage } from '../src/twitch.ts';
 
 // mock of wss://eventsub.wss.twitch.tv: same message shapes as the EventSub WebSocket reference
@@ -161,4 +161,18 @@ it('sends nothing with the switch or the command turned off', async () => {
   await r.replies;
   expect(send).not.toHaveBeenCalled();
   expect(told.map(t => t.status)).toEqual(['off', 'off']);
+});
+
+it('warns about an update only where the site is in use and may write, once', async () => {
+  const sent: string[] = [], overlay = { kind: 'overlay', ws: { readyState: 1, send() {} } };
+  const make = (name: string, o: { chat?: boolean; status?: string; replies?: boolean; open?: boolean; refuses?: boolean } = {}) => {
+    const { r } = replyRuntime(async (_t, _id, text) => { if (!o.refuses) sent.push(`${name}: ${text}`); return { status: 200, problem: o.refuses ? 'x' : null }; });
+    r.chat = o.chat === false ? null : {}; r.chatStatus = o.status ?? 'connected'; r.chatReplies = o.replies ?? true; if (o.open !== false) r.clients.add(overlay); return r;
+  };
+  const all = new Runtimes({} as any) as any;
+  Object.entries({ usa: {}, semchat: { chat: false }, caiu: { status: 'reconnecting' }, mudo: { replies: false }, fechado: { open: false }, recusa: { refuses: true } }).forEach(([n, o]) => all.map.set(n, Promise.resolve(make(n, o))));
+  expect(await all.announceUpdate(' DJ fala\nno pedido ', 0)).toEqual({ sent: 1, failed: 1, repeated: false });
+  expect(sent).toEqual([`usa: ${updateNotice('DJ fala no pedido')}`]); expect(sent[0]).toContain('🆕 DJ fala no pedido');
+  expect(await all.announceUpdate('', 60_000)).toEqual({ sent: 0, failed: 0, repeated: true }); expect(sent).toHaveLength(1);
+  expect(updateNotice()).not.toContain('🆕'); expect(updateNotice('a'.repeat(900)).length).toBeLessThan(500);
 });
