@@ -15,6 +15,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     finally { setLoading(false); }
   };
   useEffect(() => { void refresh(); }, []);
+  // what an admin changes (the role, the plan) shows up in a page that was already open: when the person comes back to it, and every minute
+  const known = !!me;
+  useEffect(() => {
+    if (!known) return;
+    // no answer, or a login that ended, changes nothing here: the next thing the person does will say so
+    const look = () => { if (!document.hidden) void api<Me>('/api/me').then(n => setMe(was => (was && JSON.stringify(was) !== JSON.stringify(n) ? n : was))).catch(() => {}); };
+    const t = setInterval(look, 60_000);
+    window.addEventListener('focus', look); document.addEventListener('visibilitychange', look);
+    return () => { clearInterval(t); window.removeEventListener('focus', look); document.removeEventListener('visibilitychange', look); };
+  }, [known]);
   return <SessionCtx.Provider value={{ me, loading, refresh }}>{children}</SessionCtx.Provider>;
 }
 

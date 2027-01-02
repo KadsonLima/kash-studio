@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.6
+- Quem recebe o papel Gravador de voz vê a página Gravar voz sem precisar atualizar o site: ela aparece logo abaixo de Painel, e o Painel avisa.
+
 ## 0.20.5
 - Teclas: cada uma aceita o link de uma imagem, além do arquivo. Vários links colados juntos enchem as teclas vazias. Dá para arrastar a imagem direto de outro site.
 

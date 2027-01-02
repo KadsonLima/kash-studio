@@ -51,7 +51,7 @@ function Shell() {
   const editor = loc.pathname.startsWith('/music/editor');
 
   const logout = async () => { await api('/api/auth/logout', { method: 'POST' }); location.href = '/'; };
-  const items = [...NAV, ...(me?.role === 'recorder' || me?.role === 'admin' ? [{ group: 'DJ', items: [{ to: '/gravar-voz', label: 'Gravar voz', icon: Mic }] }] : []), ...(me?.role === 'admin' ? [{ group: 'Plataforma', items: [{ to: '/admin', label: 'Administração', icon: Crown }] }] : [])];
+  const records = me?.role === 'recorder' || me?.role === 'admin', items = [...NAV.map(g => (g.group === null && records ? { ...g, items: [...g.items, { to: '/gravar-voz', label: 'Gravar voz', icon: Mic }] } : g)), ...(me?.role === 'admin' ? [{ group: 'Plataforma', items: [{ to: '/admin', label: 'Administração', icon: Crown }] }] : [])];
 
   const rail = (wide: boolean) => <nav className="flex h-full flex-col gap-1 overflow-y-auto px-2.5 py-3" aria-label="Navegação principal">
     {items.map(g => <div key={g.group ?? 'top'} className="mb-2">

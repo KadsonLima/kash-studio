@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Brush, MessageSquareOff, MonitorPlay } from 'lucide-react';
+import { Brush, MessageSquareOff, Mic, MonitorPlay } from 'lucide-react';
 import { api, hours } from '../lib/api.ts';
 import { useLive, useSession } from '../lib/session.tsx';
 import { Card, PageHeader, Pill, Button } from '../shell/ui.tsx';
@@ -30,6 +30,11 @@ export default function Dashboard() {
       <CopyUrl url={widget?.overlayUrl ?? ''} />
       <Link to="/music/editor"><Button variant="primary"><Brush size={16} />Personalizar widget</Button></Link>
     </PageHeader>
+
+    {me?.role === 'recorder' && <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/40 bg-accent-soft p-4">
+      <div><p className="font-semibold">Você pode gravar a voz do DJ</p><p className="mt-1 text-sm text-mute">Grave as falas e sua voz pode virar uma das opções do DJ no site.</p></div>
+      <Link to="/gravar-voz"><Button variant="primary"><Mic size={16} />Gravar voz</Button></Link>
+    </div>}
 
     {sum && !setupDone && <div className="mb-6 rounded-xl border border-accent/40 bg-accent-soft p-4">
       <p className="font-semibold">Falta pouco para tocar pedidos na live</p>
