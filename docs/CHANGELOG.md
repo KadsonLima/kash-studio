@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.3
+- Voz da Ana Alice no DJ: 133 falas, feitas com IA na ElevenLabs.
+
 ## 0.20.2
 - Conversa com o DJ por voz: 28 assuntos ("DJ, tudo bem?", "DJ, conta uma piada", "valeu, DJ") e mais falas em cada comando. Quando ele pergunta, dá para responder sem chamar de novo. Os textos das falas ficam em `apps/web/src/recorder/falas.json`.
 - Página Gravar voz: quem tem o papel Gravador de voz grava as falas do DJ no site, depois de autorizar o uso. Nada toca antes de um administrador ouvir, aprovar e liberar a voz em Administração.
